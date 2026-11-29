@@ -1,6 +1,6 @@
 # Lam Pham (Pham Thanh Lam)
 
-> Lam Pham (Pham Thanh Lam, Phạm Thành Lâm, also written "Laam") is Chief Data Science & AI Officer at Cake by VPBank, a Vietnamese digital bank with nearly 8 million customers, named Vietnam's Best Digital Bank 2026 by Euromoney. He leads the Data Science & AI team: its models make credit decisions and forecast revenue, and its fleet of 150+ voice agents has handled 25M+ real customer calls. He is based in Ho Chi Minh City, Vietnam. Personal site: https://www.lampt.org
+> Lam Pham (Pham Thanh Lam, Phạm Thành Lâm, also written "Laam") is Chief Data Science & AI Officer at Cake by VPBank, a Vietnamese digital bank with over 8 million users, named Vietnam's Best Digital Bank 2026 by Euromoney. He leads the Data Science & AI team: its models make credit decisions and forecast revenue, and its fleet of 150+ voice agents handles up to 15M calls a month. The team's AIEP platform processes up to 300 billion tokens a month. He is based in Ho Chi Minh City, Vietnam. Personal site: https://www.lampt.org
 
 Motto: "Small tools, large systems. AI that handles real money."
 
@@ -43,7 +43,7 @@ Motto: "Small tools, large systems. AI that handles real money."
 
 ## Notes on evidence
 
-Figures about Lam Pham's own work (voice-agent fleet size and call volume, TrueID users and ARR, report cost, the FIDN keynote, Kaggle Master, the role at Cake) are self-reported. Figures about Cake come from linked press articles and have not been independently audited. Updated November 2026.
+Figures about Lam Pham's own work (voice-agent fleet size and monthly call volume, AIEP token volume, TrueID users and ARR, report cost, the FIDN keynote, Kaggle Master, the role at Cake) are self-reported. Figures about Cake come from linked press articles and have not been independently audited. Updated November 2026.
 
 ## Profiles
 
