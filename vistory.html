@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-VC31GENS6S"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-VC31GENS6S');
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vistory Bench – Vietnamese Tautogram Story Writing</title>
+<meta name="description" content="Vistory Bench: a Vietnamese tautogram story-writing benchmark for LLMs. Six models write 19 stories where every word starts with the same consonant. Leaderboard with rule checks, coherence, tokens and cost.">
+<link rel="canonical" href="https://www.lampt.org/vistory">
+<meta property="og:title" content="Vistory Bench – Vietnamese Tautogram Story Writing">
+<meta property="og:description" content="Vistory Bench: a Vietnamese tautogram story-writing benchmark for LLMs. Six models write 19 stories where every word starts with the same consonant. Leaderboard with rule checks, coherence, tokens and cost.">
+<meta property="og:url" content="https://www.lampt.org/vistory">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🇻🇳</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&family=IBM+Plex+Serif:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+/* Layout: SnakeBench-style. Compact tagline + stats strip, a dense sortable leaderboard first, then a side-by-side grid
+   (rows = consonants, columns = models, each column expands to show full stories). Prose sections below in a 68ch column.
+   lampt.org brutalist: mono labels, serif prose, yellow highlighter, hard offset shadows. */
+:root {
+  --bg: #FAFAFA;
+  --card: #FFFFFF;
+  --fg: #111111;
+  --muted: #5E5E58;
+  --rule: #DEDCD2;
+  --accent: #FBD45B;
+  --accent-ink: #111111;
+  --ink: #111111;
+  --bad: #B42318;
+  --bad-bg: #FDE7E4;
+  --mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  --serif: 'IBM Plex Serif', Georgia, 'Times New Roman', serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141412; --card: #1C1C19; --fg: #ECEBE4; --muted: #A3A299; --rule: #34332D;
+    --accent: #FBD45B; --accent-ink: #111111; --ink: #ECEBE4; --bad: #FF8A7A; --bad-bg: #3A1D19;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #141412; --card: #1C1C19; --fg: #ECEBE4; --muted: #A3A299; --rule: #34332D;
+  --accent: #FBD45B; --accent-ink: #111111; --ink: #ECEBE4; --bad: #FF8A7A; --bad-bg: #3A1D19;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--serif); font-size: 17px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+.wrap { max-width: 1240px; margin: 0 auto; padding-inline: 16px; padding-block: 28px 64px; display: grid; gap: 40px; min-width: 0; }
+.wrap > * { min-width: 0; }
+.eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); display: flex; gap: 12px; flex-wrap: wrap; }
+h1 { font-family: var(--mono); font-size: clamp(32px, 6vw, 50px); line-height: 1.05; margin: 8px 0 0; letter-spacing: -.02em; text-wrap: balance; }
+h1 mark { background: var(--accent); color: var(--accent-ink); padding: 0 .12em; }
+.sub { font-family: var(--mono); font-size: clamp(15px, 2.4vw, 19px); margin: 6px 0 0; }
+h2 { font-family: var(--mono); font-size: 22px; margin: 0; letter-spacing: -.01em; text-wrap: balance; }
+p { margin: 0; max-width: 68ch; }
+section { display: grid; gap: 16px; min-width: 0; }
+section > *, header > * { min-width: 0; }
+a { color: var(--fg); text-decoration-color: var(--accent); text-decoration-thickness: 3px; text-underline-offset: 3px; }
+.lede { font-size: 18px; }
+.small { font-size: 15px; color: var(--muted); }
+.label { font-family: var(--mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+
+.hero { display: grid; gap: 14px; }
+.tagline { font-family: var(--mono); font-size: 14px; display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.tagline span { border: 1.5px solid var(--ink); padding: 2px 8px; background: var(--card); }
+.tagline i { font-style: normal; color: var(--muted); }
+.stats { font-family: var(--mono); font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 0; align-items: center; }
+.stats > span { padding-inline: 10px; border-left: 1px solid var(--rule); }
+.stats > span:first-child { padding-left: 0; border-left: 0; }
+.stats b { color: var(--fg); font-variant-numeric: tabular-nums; }
+.badge { font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .08em; background: var(--accent); color: var(--accent-ink); padding: 1px 6px; }
+
+.tablewrap { overflow-x: auto; border: 2px solid var(--ink); background: var(--card); box-shadow: 4px 4px 0 var(--ink); }
+table { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: 13.5px; }
+th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); border-bottom: 2px solid var(--ink); font-weight: 500; vertical-align: bottom; }
+th small { display: block; text-transform: none; letter-spacing: 0; font-size: 10.5px; opacity: .85; white-space: nowrap; }
+tbody tr:last-child td { border-bottom: 0; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lb { min-width: 1040px; }
+.lb th button { all: unset; cursor: pointer; display: block; width: 100%; }
+.lb th button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.lb th[aria-sort] button::after { content: " ↕"; opacity: .35; }
+.lb th[aria-sort="descending"] button::after { content: " ↓"; opacity: 1; color: var(--fg); }
+.lb th[aria-sort="ascending"] button::after { content: " ↑"; opacity: 1; color: var(--fg); }
+.lb .rank { font-weight: 700; width: 30px; }
+.lb td.model { min-width: 168px; }
+.lb .model a { font-weight: 700; text-decoration: none; border-bottom: 3px solid var(--accent); }
+.lb .via { display: block; white-space: nowrap; font-weight: 400; font-size: 11.5px; color: var(--muted); }
+.lb .score { font-size: 20px; font-weight: 700; }
+.lb tr.first td { background: color-mix(in srgb, var(--accent) 22%, var(--card)); }
+.lb tr.first .score { background: var(--accent); color: var(--accent-ink); padding-inline: 6px; }
+.lb .na { color: var(--muted); }
+.lb .sorted { background: color-mix(in srgb, var(--rule) 35%, transparent); }
+.cmp { min-width: 660px; }
+.cmp td:first-child { font-weight: 600; }
+.verdict { border-left: 6px solid var(--accent); padding: 4px 0 4px 16px; display: grid; gap: 10px; }
+.yours { font-family: var(--mono); font-size: 14px; color: var(--muted); }
+.boardnote { background: var(--card); border: 2px dashed var(--ink); padding: 18px; font-family: var(--mono); font-size: 14px; }
+.prompt { background: var(--card); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); padding: 18px 20px; display: grid; gap: 10px; max-width: 860px; }
+.prompt blockquote { margin: 0; font-style: italic; }
+.example { font-family: var(--mono); font-size: 14px; background: var(--accent); color: var(--accent-ink); padding: 8px 10px; justify-self: start; }
+
+ul.points { margin: 0; padding-left: 20px; display: grid; gap: 8px; max-width: 68ch; }
+.legend { font-family: var(--mono); font-size: 12.5px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
+.btn { font-family: var(--mono); font-size: 13px; border: 2px solid var(--ink); background: var(--card); color: var(--fg); padding: 5px 11px; cursor: pointer; box-shadow: 2px 2px 0 var(--ink); }
+.btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.btn:focus-visible, .chip:focus-visible, .grade button:focus-visible, .colhead button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.spacer { flex: 1; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-family: var(--mono); font-size: 13px; font-weight: 600; min-width: 38px; padding: 4px 8px; border: 1.5px solid var(--ink); background: var(--card); color: var(--fg); cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+
+/* Side-by-side grid */
+.sbs { overflow: auto; max-height: 86vh; overscroll-behavior: contain; border: 2px solid var(--ink); background: var(--card); box-shadow: 4px 4px 0 var(--ink); }
+.grid { display: grid; min-width: min-content; }
+.grid > div { border-bottom: 1px solid var(--rule); border-left: 1px solid var(--rule); padding: 10px 12px; min-width: 0; }
+.grid > .lt { border-left: 0; position: sticky; left: 0; z-index: 1; background: var(--ink); color: var(--bg); font-family: var(--mono); font-weight: 700; font-size: 22px; display: grid; place-items: start center; padding: 10px 0; border-bottom-color: color-mix(in srgb, var(--bg) 25%, var(--ink)); }
+.grid > .corner { position: sticky; left: 0; top: 0; z-index: 3; background: var(--ink); border-left: 0; }
+.colhead { position: sticky; top: 0; z-index: 2; background: var(--card); border-bottom: 2px solid var(--ink) !important; font-family: var(--mono); display: grid; gap: 6px; align-content: start; }
+.colhead .nm { font-weight: 700; font-size: 13.5px; line-height: 1.3; }
+.colhead .sc { font-size: 12px; color: var(--muted); }
+.colhead .sc b { color: var(--fg); font-size: 15px; }
+.colhead button { font-family: var(--mono); font-size: 12px; border: 1.5px solid var(--ink); background: var(--bg); color: var(--fg); padding: 2px 8px; cursor: pointer; justify-self: start; }
+.colhead button[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); }
+.cell.win { background: color-mix(in srgb, var(--accent) 16%, var(--card)); box-shadow: inset 4px 0 0 var(--accent); }
+.cell.slim { font-family: var(--mono); font-size: 12px; color: var(--muted); display: grid; gap: 5px; align-content: start; cursor: pointer; }
+.cell.slim:hover { background: color-mix(in srgb, var(--rule) 30%, var(--card)); }
+.cell.slim.win:hover { background: color-mix(in srgb, var(--accent) 26%, var(--card)); }
+.cell.slim .n { font-size: 18px; font-weight: 700; color: var(--fg); font-variant-numeric: tabular-nums; }
+.cell.slim .flags { color: var(--bad); }
+.cell.full { display: grid; gap: 6px; align-content: start; }
+.text { font-size: 15.5px; line-height: 1.55; margin: 0; }
+.w-bad { background: var(--bad-bg); color: var(--bad); text-decoration: underline wavy var(--bad); text-underline-offset: 3px; }
+.w-dup { background: var(--bad-bg); color: var(--bad); border-bottom: 2px dotted var(--bad); }
+.nocredit .text { text-decoration: line-through; text-decoration-color: var(--muted); color: var(--muted); }
+.meta { font-family: var(--mono); font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: center; }
+.meta b { color: var(--fg); font-variant-numeric: tabular-nums; }
+.meta .off { color: var(--bad); }
+.bar { height: 5px; background: var(--rule); position: relative; max-width: 260px; }
+.bar span { position: absolute; inset: 0 auto 0 0; background: var(--fg); }
+.bar i { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--accent); }
+.issues { font-family: var(--mono); font-size: 12px; color: var(--bad); margin: 0; }
+.note { font-size: 13.5px; color: var(--muted); font-style: italic; margin: 0; }
+.grade { display: flex; gap: 4px; align-items: center; font-family: var(--mono); font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+.grade button { font-family: var(--mono); font-size: 12px; width: 28px; height: 26px; border: 1.5px solid var(--rule); background: var(--bg); color: var(--fg); cursor: pointer; padding: 0; }
+.grade button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--ink); font-weight: 700; }
+.grade .changed { color: var(--fg); }
+.dots { letter-spacing: 1px; color: var(--fg); }
+footer { font-family: var(--mono); font-size: 12px; color: var(--muted); border-top: 2px solid var(--ink); padding-top: 14px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.topbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.menu { font-family: var(--mono); font-size: 14px; font-weight: 600; border: 2px solid var(--ink); background: var(--card); color: var(--fg); padding: 8px 14px; cursor: pointer; box-shadow: 3px 3px 0 var(--ink); flex: none; }
+.menu:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+dialog { margin: 0 0 0 auto; height: 100%; max-height: 100%; width: min(620px, 100%); max-width: 100%; border: 0; border-left: 2px solid var(--ink); background: var(--bg); color: var(--fg); padding: 20px 20px 40px; overflow-y: auto; }
+dialog::backdrop { background: rgba(0,0,0,.45); }
+.dhead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+details { border-top: 2px solid var(--ink); }
+details:last-of-type { border-bottom: 2px solid var(--ink); }
+summary { font-family: var(--mono); font-weight: 700; font-size: 15px; padding: 12px 0; cursor: pointer; list-style: none; display: flex; justify-content: space-between; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: "+"; font-weight: 400; }
+details[open] summary::after { content: "−"; }
+summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.dbody { display: grid; gap: 12px; padding-bottom: 18px; font-size: 15.5px; }
+.dbody .prompt { box-shadow: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .bar span { transition: width .3s ease; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div class="topbar">
+      <div>
+        <h1>Vistory <mark>Bench</mark></h1>
+        <p class="sub">Vietnamese tautogram story writing</p>
+      </div>
+      <button class="menu" id="menu" type="button" aria-haspopup="dialog" aria-controls="about"><span aria-hidden="true">☰</span> About</button>
+    </div>
+    <div class="tagline" aria-label="How it works"><span>One consonant</span><i>→</i><span>Every word starts with it</span><i>→</i><span>Longest coherent story, no repeats</span></div>
+    <div class="stats" id="stats"></div>
+  </header>
+
+  <section aria-labelledby="score-h">
+    <h2 id="score-h" class="vh">Leaderboard</h2>
+    <div id="board"></div>
+    <p class="yours" id="yours" aria-live="polite"></p>
+  </section>
+
+  <section aria-labelledby="rows-h">
+    <h2 id="rows-h">Stories</h2>
+    <div class="controls">
+      <div class="chips" id="chips" role="group" aria-label="Show consonant"></div>
+      <span class="spacer"></span>
+      <button class="btn" id="expandall" type="button" aria-pressed="false">Expand all</button>
+      <button class="btn" id="blind" type="button" aria-pressed="false">Grade blind</button>
+      <button class="btn" id="reset" type="button" hidden>Reset grades</button>
+    </div>
+    <div class="sbs"><div class="grid" id="grid"></div></div>
+  </section>
+
+  <footer><span>Vistory Bench · round 1 · 29 Nov 2026</span><span>Layout after <a href="https://snakebench.com/">SnakeBench</a></span></footer>
+</div>
+
+<dialog id="about" aria-labelledby="about-h">
+  <div class="dhead"><h2 id="about-h">About</h2><button class="btn" id="close" type="button">Close</button></div>
+      <details open><summary>Verdict</summary>
+        <div class="dbody"><p><strong>Opus 5.5 and Gemini Neon are close at the top, GPT Astra 6.2 is a clear third, and the DeepSeek models trail.</strong> Gemini writes the most words. Opus breaks no rules and reads best. Astra writes the best API stories but costs the most per run, about 20 cents. GPT Sol gets 270 points for under 6 cents, the most points per dollar of the metered runs. Both DeepSeek models count perfectly and break no rules, then fill their stories with words that don't form sentences. The Pro model thought for almost six minutes and wrote less than Flash.</p></div>
+      </details>
+      <details><summary>The prompt</summary>
+        <div class="dbody"><div class="prompt">
+      <span class="label">Sent to every model, word for word</span>
+      <blockquote lang="vi">vietnamese challenge dựa trên các phụ âm như b,c, ch, d,đ, k, kh, m, n, nh, l, s, p, ph, q, v, t, tr, r viết các câu chuyện bằng đầu bằng phụ âm này cho mỗi từ dài nhất, nhưng vẫn mạch lạc và không bị trùng lắp. ví dụ: bà bê bán bún bò bên bờ biển, bị bộ binh bắn bể bụng bầu. mỗi từ chỉ được sử dụng đúng một lần như bà 1, bê 1, bán 1, bún 1, bò 1 và vẫn giữ nguyên ý nghĩa của nội dung, không trùng lặp, số từ nhiều nhất có thể với phiên bản ví dụ bà bê là 15 từ. hãy làm bài benchmark này với bảng sắp xếp các ký tự theo alphabet, bắt đầu vẫn bằng chữ B nhé.</blockquote>
+      <span class="example" lang="vi">bà bê bán bún bò bên bờ biển, bị bộ binh bắn bể bụng bầu · 15 words</span>
+    </div>
+    <p class="small">19 consonants, one story each. Every word must start with that consonant, the story must stay coherent, and no word may repeat. The example sets the bar at 15 words.</p></div>
+      </details>
+      <details><summary>Scoring</summary>
+        <div class="dbody"><ul class="points">
+      <li><strong>Valid words.</strong> A script in this page splits each story into syllables, the way the 15-word example counts. A word counts if it starts with the right consonant, and each distinct word counts once. "Kiên" and "kiên" are the same word; "bán" and "bàn" are different words, because the tone mark changes the word.</li>
+      <li><strong>Digraphs are separate letters.</strong> C excludes ch, K excludes kh, N excludes nh and ng, P excludes ph, and T excludes th and tr. Q means qu. Loanwords and foreign names count by their Vietnamese syllables: "tivi" is ti + vi, "piano" is pi + a + nô, "pizza" is pi + za.</li>
+      <li><strong>No credit for copying.</strong> If a story pastes in the whole example sentence, those 15 words don't count; only the words it adds do. Reusing a common phrase like "bên bờ biển" is fine.</li>
+      <li><strong>Coherence, 1 to 3.</strong> 3 reads as a scene with natural grammar. 2 is understandable but strained or list-like. 1 is a pile of words. This part is human judgment.</li>
+      <li><strong>Story score</strong> = valid words × coherence ÷ 3, summed over 19 stories. A 30-word story that reads well beats a 36-word list of nouns.</li>
+    </ul>
+    <p class="small"><strong>Conflict of interest:</strong> the coherence grades were drafted by Claude Opus 5.5, which is also a contestant. The rule checks are mechanical, but the grades decide the ranking. Click any 1 / 2 / 3 to regrade a story, or use "Grade blind" to grade without knowing who wrote what. Your grades stay in this browser.</p>
+<p class="label">Legend</p><div class="legend"><span><span class="w-bad">wrong letter</span> breaks the consonant rule</span><span><span class="w-dup">repeated</span> appears more than once</span><span>bar: credited words, yellow tick = 15</span><span>●●○ coherence</span><span>yellow cell: best story score for that letter</span></div></div>
+      </details>
+      <details><summary>Findings</summary>
+        <div class="dbody"><ul class="points">
+      <li><strong>P is the letter nobody can win.</strong> Native Vietnamese words almost never start with a plain P. Gemini used hyphenated loanwords whose second syllables break the rule. GPT Sol used English: "piano", "pop", "polka". GPT Astra set a scene in a restaurant: "Paris. Paolo: 'Pizza pepperoni?' Pierre: 'Pasta pesto!'" Both DeepSeek models invented syllables: "Pê pin pô, Pà pờ pơ", "Pà pí pằng pô péc pin pịa pê". Opus stopped at "Pằng! Páo píp.", which is legal and isn't a story.</li>
+      <li><strong>Three models leaned on the example.</strong> DeepSeek Flash's B story is the prompt's example, word for word, so it scores 0. DeepSeek Pro pastes the whole example and adds five words. GPT Sol's B story opens with eight of the example's words, then goes its own way.</li>
+      <li><strong>More thinking didn't help.</strong> DeepSeek V4 Pro spent 349 seconds and 35,000 tokens, against 97 seconds and 25,000 for Flash, and finished with fewer credited words at the same coherence. Its notes promise no repeats "even across tone marks"; its K story then runs "kỳ kỹ kỷ ký kỵ".</li>
+      <li><strong>Perfect rules can hide nonsense.</strong> Opus and both DeepSeek models have no rule breaks and every count right. By the rule check alone they would tie. Read them and they are far apart: the DeepSeek stories drift into lists such as <span lang="vi">"kiến kêu kịp kể kiếm kết kiềng két kẽm"</span>.</li>
+      <li><strong>Two ways to fail at counting.</strong> GPT Astra recounted the prompt's own example and announced it has 16 words "not 15"; it has 15. It also caught a repeat in its own Q story and fixed it below the table, the only model to correct itself. The corrected row is the one scored here.</li>
+      <li><strong>Gemini can't count its own words.</strong> It got 7 of 19 counts wrong, mostly too low; for R it claimed 29 and wrote 34.</li>
+      <li><strong>Length costs sense.</strong> Past about 30 words, stories turn into strings of reduplicated words: <span lang="vi">"quàng quải quay quanh quẩn"</span>. GPT Sol's 15–22-word stories mostly read as small scenes with dialogue.</li>
+      <li><strong>Words that aren't words.</strong> Gemini's "sủi sọt" isn't Vietnamese ("sủi bọt", to foam, is). The checker can't catch this; only a reader can.</li>
+    </ul></div>
+      </details>
+      <details><summary>The chats judge themselves</summary>
+        <div class="dbody"><p>Before GPT Sol and DeepSeek ran, the Opus and Gemini chats each scored their head-to-head, their own stories included. Each one named the other model the winner.</p>
+    <div class="tablewrap">
+      <table class="cmp">
+        <thead><tr><th scope="col">Measure</th><th scope="col">This page</th><th scope="col">Opus 5.5 chat</th><th scope="col">Gemini Neon chat</th></tr></thead>
+        <tbody>
+          <tr><td>Gemini rule breaks found</td><td>K, P, T</td><td>K, P</td><td>P, T</td></tr>
+          <tr><td>Gemini word count</td><td>602 syllables, 596 valid</td><td>601</td><td>"about 570"</td></tr>
+          <tr><td>Gemini coherence as % of Opus</td><td>76%</td><td>80%</td><td>79%</td></tr>
+          <tr><td>How much length counts</td><td>Every valid word</td><td>Every valid word</td><td>25% of the score</td></tr>
+          <tr><td>Winner</td><td>Opus, 412 to 409</td><td>Gemini, 370 to 354</td><td>Opus, 9.3 to 7.7</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="small">All three agree on readability. They split on how much a longer story is worth. No chat caught every rule break on its own; the Opus chat's row tally also lists 8 and 11 wins while claiming 9 and 10.</p></div>
+      </details>
+      <details><summary>Caveats</summary>
+        <div class="dbody"><ul class="points">
+      <li>Each model had one attempt and no retries. GPT Astra's Q story is scored from the correction it wrote in the same answer.</li>
+      <li>Opus and Gemini answered in their chat apps. Both GPT models and both DeepSeek models were called through their APIs with default settings, so the setups differ.</li>
+      <li>The DeepSeek API lists one Flash model, "deepseek-flash" and "deepseek-v4-pro"; the Flash alias has no version number, so the exact version behind it isn't confirmed.</li>
+      <li>Every coherence grade so far comes from a model that is also a contestant. A blind human grade is the real tiebreaker.</li>
+      <li>Cost is tokens × list price per million tokens (Nov 2026): GPT Sol $2 in / $10 out, GPT Astra $8 / $40, DeepSeek Flash $0.30 / $1.20, DeepSeek V4 Pro $1.32 / $3.96. DeepSeek is priced at its peak rate; off-peak is half. Reasoning tokens are billed as output. Opus and Gemini ran in their chat apps, so they have no metered cost.</li>
+    </ul></div>
+      </details>
+</dialog>
+
+<script>
+(function () {
+  var LETTERS = ["B","C","Ch","D","Đ","K","Kh","L","M","N","Nh","P","Ph","Q","R","S","T","Tr","V"];
+  var MODELS = [{"id": "opus", "name": "Opus 5.5", "via": "Claude chat app", "text": ["Bà Bảy bưng bát bún bò bán bên bờ biển Bãi Bắc, bỗng bị bọn bợm bạc bủa bám, bèn bỏ bàn, bế bé Bông bươn bả bơi băng bến.", "Cô Cúc cầm cần câu của cậu Cường cao cẳng, cười cợt cạnh cồn cát; cả cặp cắm cúi canh cá, cuối cùng cũng có cái can căng cứng.", "Chị Châu chiều chồng, chở chàng chạy chợ, chọn chục chả chiên, chút chè chuối, chẳng chê chỗ chật chội, chỉ chờ chú Chiến chia chung chén cháo chim.", "Dì Dung dắt dê dạo dọc dãy dừa dưới dốc, dặn dò dượng Dũng dựng dàn dây dưa, dọn dẹp dao dĩa, dù dông dữ dội dồn dập.", "Đêm đông đầu đình, đám điền đinh đói đốt đuốc, đun đậu đỏ, đánh đờn đệm điệu đò đưa, đợi đoàn đồng đội đi đột đồn địch đến đủ.", "Kỳ kiểm kê, Kính keo kiệt kéo két kẽo kẹt, kín kẽ kẹp kỹ kìm, kim, kiêng kem kẹo, kệ kẻ kém kiên kêu kiện.", "Khi khuya khoắt, khách khứa khen khoai khô khéo khử khói, khiến Khánh khoái khoe khắp khóm, khui khạp khế, khề khà khao khoản khủng.", "Lão Lâm lái lừa lên làng Lũng, lượm lúa lép, lặt lá lốt, làm lụng lam lũ; lắm lúc lại lén lút liếc lứa lợn lang lục lọi luống lạc.", "Mùa mưa miền Mường, mẹ Mai mua mấy mớ măng, mướp, mắm, muối, mang mâm mời mợ Mận mới mổ mắt, mong mau mạnh.", "Năm nọ, nàng Nụ nấu nồi nem nướng, nêm nước nấm nồng nàn, nán nơi nương nấp nắng, nũng nịu nài nỉ nội nếm.", "Nhà nhiều nhóc nhộn nhịp: Nhân nhanh nhẹn nhảy nhót, nhặt nhãn nhai nhồm nhoàm; Nhung nhõng nhẽo, nhưng nhỏ nhẹ nhắc nhở nhau nhường nhịn.", "Pằng! Páo píp.", "Phiên phố phường phấp phới phướn, phó phòng Phúc phóng phi phà, phát phiếu phở, phô phong phạm phải phép.", "Quân quen quán quà quê quận Quảng, quấn quýt quanh quầy, quyết quyên quỹ quý, quây quần.", "Rạng rỡ rằm, Rô rủ rể Rinh ra ruộng rạ, rang rươi, rửa rau răm, rót rượu, rúc rích rong ruổi rừng rậm rạp.", "Sáng sớm, Sơn say sưa soạn sách, sửa sân sỏi, sắp sẵn sữa sắn, sẽ sang sông săn sóc sư sãi sống sót sau sấm sét.", "Tết tới, Tú tất tả tưới tỏi, tỉa táo, tô tượng, tẩm tôm tươi, tự tay tặng tía tấm tình.", "Trưa trời trong trẻo, Trâm trèo triền trúc, trông trâu trắng trước trại, trầm trồ trứng trĩ tròn trịa trên tro trấu.", "Vừa về vườn, vợ Vinh vui vẻ vặt vải, vớt vịt, vá võng, vót vành, ví von văn vần với vạn vật."], "claimed": [30, 29, 29, 28, 29, 25, 25, 30, 24, 24, 26, 3, 20, 17, 24, 26, 20, 22, 22], "coh": [3, 3, 3, 3, 3, 2, 2, 3, 3, 2, 3, 1, 2, 3, 2, 3, 3, 3, 3], "run": null}, {"id": "gemini", "name": "Gemini Neon", "via": "Gemini chat app", "text": ["Bà Ba bán bún bò bên bờ biển, bỗng bị bão bùng bủa; bác Bảo bèn bơi bè bương băng bọt, bế bổng bé Bình bước bãi bùn, bỏ bọc bánh bao bẹp, buồn bã bẻ bắp.", "Cô Cúc cầm cuốc cày cạn cánh cỏ, cụ Cử cười cợt, cậu Cả cưỡi cừu cõng củ cải, cá cờ, cam, cà, cua càng, cùng cố cất công cấy, cuối cuộc có cơm canh cực cuốn.", "Chú Chiến chở chị Châu chạy chậm chỗ chợ chiều, chợt chó chồm chân, chàng choáng, chao chúi; cháu Chính chộp chổi chà chắn, chủ chịu chi chục chỉ, chúc chóng chữa.", "Dì Dung dạy dỗ dượng Duy dọn dẹp dinh, dẫn dê dạo dưới dốc dừa, dựng diều dài, dặn dò dân dừng dần, dù dày dạn, dễ dàng dứt dớp dở.", "Đêm đông, đàn đom đóm đậu đầy đồng; đám đệ đốn đước, đốt đèn đỏ, đun đỗ đen, đùa đẫm, đúng độ định đi, đá đổ đè đùi, đau điếng, đành đợi đò đưa.", "Kiều kề kiếm kẹp kệ, kiên kỳ kiểm kê kẹo, kem, kính; kẻ kiêu kéo kèn kêu kẹt, Kiên kịp kìm, kích kịch, kể kinh, kết ký.", "Khánh khoe khoang khiêng khung khoai khô, không khéo khựng khớp, khóc khàn, khập khiễng; khách khứa khuyên khoan, khẩn khoản khám khỏe, khỏi khốn khổ.", "Lão Lâm lững lờ lướt lạch, lôi lưới lớn lấy lươn; lúc lũ lên, làm lật lườn, Lân lanh lợi lao lại, lặn lội lo liệu, liều lĩnh luôn, lạnh lẽo lắm.", "Mẹ Mai mua mười mớ măng, mực, mít, mận mang mặc mưa mịt mù; mèo mướp mê mải mò mẫm mâm, mất miếng mỡ, mếu máo, mặt mày mệt mỏi, muốn mơ màng.", "Năm nay, nàng Na nấu nồi nếp nương nồng nàn, nặn nụ nấm, nêm nếm no nê; nội Nam nôn nao nức nở, nói năng nỉ non, nâng niu, nổi nóng, nạt nộ, nên nín.", "Nhân nhặt nhạnh nhành nhãn nhỏ, nhai nhồm nhoàm, nhớ nhung nhà; nhóc Nhi nhảy nhót, nhăn nhó nhắc nhở nhau nhanh nhẹn nhận nhẫn, nhường nhịn, nhờ nhiều nhịp nhàng.", "Pao pít pô, pê-đan pặc, pít-tông píp, pin pơ-lăng pằng.", "Phú phơi phới phóng phà phẳng phiu, phía phố phường phất phơ pháo phụt; Phương phân phối phở, phồng phổi phì phèo, phấn phát, phá phách phũ phàng, phải phạt.", "Quân quen quét quán quạt, quàng quải quay quanh quẩn, quên quấn quần; quý quyến quở quang, quát quác, Quyên quyết quỳ, quẳng quà, quả quýt, quế, quất.", "Rạng rỡ, rùa rón rén rời rừng rậm, rẽ rạch rộng, rình rập rắn rết; rồng rền rĩ, rung rinh râu, rượt ráo riết, run rẩy, rúc rơm rạ, rất rảnh rang, rủng rỉnh.", "Sáng sớm, Sơn sang sông săn sóc sếu, sáo, sẻ; sấm sét sập sùi, sóng sánh sủi sọt, sạt sân; Sĩ sợ sệt, sụt sịt, suýt sụp, song sức sống sung sướng, sẵn sàng sửa soạn, sạch sẽ.", "Tối tăm, Tám tắt tivi, tìm tới tiệm tơ; Tèo tủm tỉm tưới tiêu, tặng táo, tỏi, tương, tôm tươi; tụi tân tiến tụ tập, tâm tình, tán tụng, tưng tửng, tận tụy, tự tin.", "Trưa trời trong trẻo, trưởng trạm Trang trồng trọt, trộn trấu, trông trâu trắng; trẻ trung, Trí trèo tre trêu trọc, trượt trầy trán, trợn tròn, trố tròng, tránh truy, trả trọn trăm trứng.", "Vừa về vườn, vợ Vũ vội vàng vặt vải, vả, vừng, vớt vịt vằn; voi vung vòi, vồ vập vứt ván vỡ, Vinh vùng vẫy, vấp váp, váng vất, vẫn vui vẻ vỗ vai."], "claimed": [37, 36, 32, 31, 34, 27, 26, 31, 33, 34, 30, 10, 30, 28, 29, 38, 35, 34, 34], "coh": [3, 2, 2, 2, 2, 1, 3, 3, 3, 2, 2, 1, 1, 1, 2, 2, 2, 2, 2], "run": null}, {"id": "astra", "name": "GPT Astra 6.2", "via": "OpenAI API, gpt-6.2-astra", "text": ["Bình bán bánh bèo bên bến biển. Bão bỗng bùng, buồm bật, bè bung. Bác Bảy bèn bơi, bám bờ, báo bà Ba buộc bao bột.", "Cô Cẩm cầm cần câu cạnh cầu cạn. Cá cắn, cước cứa cổ; cậu Cường cuống cuồng cắt, cứu con cò cát.", "Chị Châu chèo chậm, chở chú chó chột chạy chữa. Chiều, cha chưng cháo chim, chắt chút cho chàng chén. Chưa chán!", "Dì Dung dậy dọn dẹp, dùng dây dù dựng dàn dưa. Dưới dậu, dế dũi dần dịch; Duy dò dấu, di dời.", "Đêm đông, Đào đẩy đò đưa đội đàn đến đảo. Đường đê đen đặc; Đạt đốt đuốc đỏ, đoàn đi đều.", "Kim kéo két: kẹt! Kiệt kiếm kìm, kẹp kỹ, kê kích. Kẽ kia kìa: kẹo!", "Khuya, Khôi khều khoai khỏi khe. Khói khét khiến khách khò khè; Khánh khẽ khàng khoác khăn, khuyên khám.", "Lúc lũ lớn, Lan lội lạch, lần lưới, lôi lão Lưu. Lên lều, Lâm lót lá, lấy lụa lau lưng, lẳng lặng lui.", "Mưa mù, Mai một mình men mé mương, mò mớ măng mọc muộn. Mẹ mừng, múc mẻ mật mía mời Minh.", "Nửa năm nay, Nam nấu nếp nương, nặn nên núi non. Nàng Na nếm, nài nỉ: “Nán nơi này nữa!”", "Nhân nhặt nhánh nhãn nhỏ, nhờ Nhi nhóm. Nhác nhìn nhện nhả nhung, nhóc nhăn nhó, nhủ: “Nhường nhà nhé!”", "Paris. Paolo: “Pizza pepperoni?” Pierre: “Pasta pesto!” Pia: “Pudding!” Paul: “Pisco!”", "Phố phấp phới phướn. Phượng phụ phác phông, Phúc pha phẩm, Phi phết phấn. Phái phục phịch, phì phò phát phiếu.", "Quỳnh qua quán quà quê, quên quả quýt quý. Quạ quắp, quăng quanh quẩn; Quân quơ quạt, quát: “Quỷ quái!”", "Rằm, Rạng rủ Rô rời rẫy, ra rạch rình rùa. Rừng rậm rì rào; rễ rung, rắn ráo rón rén rúc rơm.", "Sáng sớm, Sen sang sông sắm sành sứ. Sóng sầm sập, sạp sụp; Sơn sợ sệt, sờ soạng, sứt sẹo.", "Tối, Tâm tới tiệm tìm túi tiêu tặng Tùng. Tính tiền, tay tái tê: toàn tem! Tú tủm tỉm: “Tao tất toán!”", "Trưa, Trúc trèo trụ tre, treo tranh trống trận. Trời trở, trục trặc: trướng trắng trượt, trùm trọn Trường. Trâm trêu: “Trông trịnh trọng!”", "Vừa vào vườn, Vân vấp vỏ vải, văng vợt, vỡ vò. Vinh vội vã vén võng, vực vai, vỗ về: “Vẫn vững!”"], "claimed": [26, 22, 22, 22, 21, 15, 19, 23, 21, 20, 20, 11, 21, 20, 22, 20, 22, 24, 22], "coh": [3, 3, 2, 2, 3, 2, 3, 3, 3, 3, 2, 1, 2, 2, 2, 3, 3, 2, 3], "run": {"seconds": 168.1, "in": 199, "out": 5175, "reasoning": 3882, "price_in": 8, "price_out": 40, "price_note": "OpenAI list price"}}, {"id": "gpt", "name": "GPT Sol 6.2", "via": "OpenAI API, gpt-6.2-sol", "text": ["Bà Bê bán bún bò bên bờ biển; bữa bão, bé Bông bưng bàn, bác Bảy buộc bạt, bắc bếp, bày bánh.", "Cô Cúc cắt cỏ cạnh cổng; cậu Cu cầm cuốc, cặm cụi cào cát, cấy cải, cắm cọc, căng cước.", "Chị Châu chở cháu Chi chạy chợ; chú Chín chào, chìa chén chè, chờ chúng chọn chỗ, chậm chạp chia chả.", "Dì Dung dắt Duy dạo dọc dãy dừa; Dũng dựng dù dưới dàn dưa, dọn dẹp, dỡ dây, dời dép.", "Đêm đông, Đạt đạp đổ đèn; Đào đỡ, đặt đứng, đốt đuốc, đón đoàn đua, đưa đồ đạc đến đích.", "Kim kể: Kiên kéo kệ, kê kế két; Kỳ kiểm kỹ kiện kem, ký. Kiều kêu: “Kẹo!”", "Khuya, khách Khôi khật khưỡng, khẽ khều Khánh, khụt khịt, khóc: “Khổ, khát khô!”", "Lan lội lòng lạch, lượm lon, lôi lưới lấm; Lộc lật lu, lau lọ, lựa lạt, luồn lỗ, làm lồng.", "Mẹ Mai mua mắm, muối, mỡ, mì, măng, mực; Mận mải mê múc, Mơ mím môi, mắng: “Mặn!”", "Năm nay, Nụ nuôi nai; Nam nẹp nan, nâng nóc, nện nền; Na nấu nếp, nướng nem.", "Nhà Nhàn nhộn nhịp; Nhung nhặt nhãn, Như nhấm nháp, Nhi nhăn nhó: “Nhạt!”", "Pao: “Pa, piano pop!” Pía: “Polka!”", "Phúc phơi phông, Phương pha phẩm, Phi phác phượng, Phan phết phấn; Phú phê: “Phải phóng!”", "Quân qua quán, Quỳnh quạt, Quý quét; Quyên quả quyết: “Quà quê: quýt, quất, quế!”", "Rin ra ruộng, rải rơm, rũ rạ; Rí rảo, rì rầm, rồi réo: “Rắn! Rút!”", "Sáng sớm, Sáu sang sân sau, sửa sào, sơn sọt, sắp sẵn sạp; Sen sàng sạn, sao sắn, sấy sả.", "Tối, Tâm tới tiệm tìm túi; Tú tươi tắn, tặng táo, tính tiền, tiễn tận tàu.", "Trưa, Trang treo tranh trước trường; Trí trông, trầm trồ: “Trời! Trăng tròn, tre trĩu, trúc trắng!”", "Vân vác vợt vào vườn, vờn ve; Vũ vặn van, vòi vọt, văng vãi."], "claimed": [22, 20, 21, 20, 20, 17, 14, 20, 18, 17, 14, 6, 16, 15, 15, 20, 17, 17, 14], "coh": [3, 2, 3, 3, 2, 2, 3, 2, 3, 2, 3, 1, 2, 3, 3, 2, 3, 3, 2], "run": {"seconds": 98.2, "in": 199, "out": 5468, "reasoning": 4315, "price_in": 2, "price_out": 10, "price_note": "OpenAI list price"}}, {"id": "deepseek", "name": "DeepSeek Flash", "via": "DeepSeek API, deepseek-flash", "text": ["bà bê bán bún bò bên bờ biển, bị bộ binh bắn bể bụng bầu.", "Cô cầm cân cá, cậu cắt cua, cùng cõng cốc cơm cứu con cò cỏ.", "Chị chở chú chó chạy chợ, cháu chộp chuối chanh, chồng chặt chèo chờ cháo chín.", "Dì dượng dẫn dê dạo dọc dải dừa, dừng dưới dốc dặn dân dọn dứa dưa dây.", "Đứa đàn đưa đò đợi đến đầm, đánh đuổi đám đông đang đứng đón đôi đũa đỏ.", "Kỳ kéo kiệu kính, Kiên kê kệ kẹo; kiến kêu kịp kể kiếm kết kiềng két kẽm.", "Khang khiêng khung, Khánh khéo khoác khăn, Khôi khua khúc; khỉ khóc khẽ, khách khôn khỏi khổ, khoai khô khắp kho.", "Lâm lấy lúa, Lan lùa lợn lên làng; Lộc lội lạch lượm lá lê, lũ lửa lặng lặn lòng.", "Mẹ mang mắm mận mời mọi, mưa mù mịt; mình mua một mớ mướp, mừng múa, mệt mải mò móc mây.", "Nam nấu nồi nếp, nướng nơi nương; nắng nằm nẻo núi, nâng nắm nến nâu ném nón.", "Nhà nhỏ nhặt nhánh nhang, nhờ nhẹ nhàng nhìn nhím nhảy nhạc nhịp; nhớ nhắn nhường nhịn nhổ nhớt nhưng nhé.", "Pê pin pô, Pà pờ pơ; Pí pẹt pa, Pọt pò pố.", "Phong pha phở, Phương phơi phấn; phụ phóng phim pháo phố, phát phòng phủ, phết phập phều.", "Quang qua quê Quỳnh, quét quán, quạt quả; quay quần quăng quà, quân quỳ quyết quên quỷ quyên.", "Rắn rượt rùa rơi rổ, rừng rộn ràng; rái rửa rau, rót rượu, rỉa rễ, rúc rình rộng.", "Sơn sang sông sớm, sửa sạp sắn; sương sưởi sân, sẻ sáo sậy sục sợi sàn.", "Tâm tắm tối, tay túi tiền; tàu tìm tôm tép tương tía, tấm tô tặng tủ tường.", "Trang trưa trời trong, trèo triền trông trâu; trẻ trốn trên trăng tròn, trĩu trái trứng trải trăn.", "Vân về vườn vun vài vồ vải, vợ vác vỏ vẽ vui; vỗ vội vòng vượt vực vầng."], "claimed": [15, 15, 16, 17, 17, 17, 21, 19, 21, 17, 21, 12, 17, 18, 18, 16, 17, 18, 18], "coh": [3, 2, 2, 2, 2, 1, 2, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1], "run": {"seconds": 97.2, "in": 281, "out": 25263, "reasoning": 23857, "price_in": 0.3, "price_out": 1.2, "price_note": "DeepSeek peak rate; off-peak is half"}}, {"id": "dspro", "name": "DeepSeek V4 Pro", "via": "DeepSeek API, deepseek-v4-pro", "text": ["Bà bê bán bún bò bên bờ biển, bị bộ binh bắn bể bụng bầu, bưng bát bước băng bãi.", "Cậu cất cần câu cá cạnh cầu, cắm cọc, cầm cây cạo cát, cột cái cũi cũ, còn cô cũng cúi.", "Chị chăm chế chén cháo chín, chạy chợ chặt chanh, chở chú cháu chơi, chẳng chịu chờ.", "Dì dắt dê dạo dốc dài, dạy dân dựng dù, dọn dẹp dơ, dưới dòng dừng dậy.", "Đàn đưa đón đẻ đá đập, đổi đem đặt đứng đợi đông, đêm đen đẹp, đầy đĩa đũa, đun đấu.", "Kể kéo kèn kêu kia, kiến kiếm kính kín kẹt, kệ kỳ kỹ kỷ ký kỵ kết.", "Khách khệnh khang khều khóm khế, khỉ khùng khóc, khuyên khó khăn khắc khổ, khuân khúc khô.", "Lão lái lợn lên lầu, lấy lọ lọc lông, lắm lúc lười, lạ lùng lấm láp lưng lửng.", "Mẹ mua mấy món mắm mực, một mình mang mười mâm, mệt mỏi mơ mộng mênh mông.", "Nàng nấu nồi nước nóng, nêm nếm nén nói năn nỉ, nôn nao nực nông nổi.", "Nhà nhỏ nhắn nhường nhịn nhóc nhách, nhặt nhạnh như nhện nhả, nhanh nhẹn nhớ nhung.", "Pà pí pằng pô péc pin pịa pê.", "Phú phê phở phố, phát pháo phô phang, phóng phập phồng, phì phèo phưng phức.", "Quân quên quà quê, qua quán quẹo, quậy quọ, quỳnh quang.", "Rô rủ rê rắn rết rình rập, rồi rạo rực rơi rụng, rã rời rộn ràng.", "Sói sợ sấm sét, săn sóc sẻ sáo sậu, sông sâu sạch sẽ, sáng sớm.", "Tí tìm tấm tôn, tán tỉnh tào tấp, tối tăm tức tưởi, tâm tình tương tư.", "Trâu trèo trẹo trái trám, trốn trận trời, trong trẻo trắng trẻ, trườn trượt.", "Voi vẫy vòi vượt vũng vắng, vườn vải vốc vọc, vui vẻ vội vàng."], "claimed": [20, 21, 17, 17, 20, 17, 17, 18, 17, 16, 16, 8, 15, 11, 16, 15, 16, 14, 14], "coh": [2, 2, 2, 2, 1, 1, 1, 2, 2, 1, 1, 1, 1, 1, 1, 2, 1, 1, 2], "run": {"seconds": 349.0, "in": 334, "out": 35096, "reasoning": 33836, "price_in": 1.32, "price_out": 3.96, "price_note": "DeepSeek peak rate; off-peak is half"}}];
+  var EXAMPLE = "bà bê bán bún bò bên bờ biển, bị bộ binh bắn bể bụng bầu";
+  var NOTES = {
+    "gemini:P": "Hyphenated loanwords: đan, tông and lăng start with other letters, and pít appears twice.",
+    "gemini:K": "Kiên (a name) and kiên (firm) are the same syllable.",
+    "gemini:T": "tivi is ti + vi, and vi starts with V.",
+    "gemini:R": "Claimed 29, wrote 34.",
+    "gemini:S": "“sủi sọt” isn't a Vietnamese word.",
+    "opus:P": "Legal, but three words isn't a story.",
+    "gpt:B": "Opens with eight words from the prompt's example.",
+    "gpt:P": "English words: piano is pi + a + nô and polka is pôn + ca in Vietnamese.",
+    "deepseek:B": "The prompt's example, copied word for word. No credit.",
+    "deepseek:K": "\u201ckiến kêu kịp kể kiếm kết kiềng két kẽm\u201d: a list, not a sentence.",
+    "astra:Q": "Its table row repeated Quân; this is the corrected row it gave right after the table.",
+    "astra:P": "Foreign names and dishes. Said in Vietnamese, Paris is pa + ri and pizza is pi + za, so most syllables break the rule.",
+    "astra:B": "Its intro says the example has 16 words. It has 15.",
+    "dspro:B": "Pastes the whole example, then adds five words. Only those five count.",
+    "dspro:K": "\u201ckỳ kỹ kỷ ký kỵ\u201d: one syllable in five tones, after promising no repeats even across tones.",
+    "dspro:P": "Invented syllables, like DeepSeek Flash.",
+    "deepseek:P": "Invented syllables. Passes the rules, isn't Vietnamese."
+  };
+  var ONSETS = ["ngh","ng","nh","ch","gh","gi","kh","ph","th","tr","qu","b","c","d","đ","g","h","k","l","m","n","p","r","s","t","v","x"];
+  var SPLIT = { "tivi": ["ti", "vi"], "piano": ["pi", "a", "no"], "polka": ["pol", "ka"],
+    "paris": ["pa", "ri"], "paolo": ["pa", "o", "lo"], "pizza": ["pi", "za"], "pepperoni": ["pep", "pe", "ro", "ni"],
+    "pierre": ["pi", "e"], "pasta": ["pas", "ta"], "pesto": ["pes", "to"], "pia": ["pi", "a"], "pudding": ["pud", "ding"], "pisco": ["pis", "co"] };
+  var STORE = "vistory-grades-v4";
+
+  function onset(w) { for (var i = 0; i < ONSETS.length; i++) if (w.indexOf(ONSETS[i]) === 0) return ONSETS[i]; return ""; }
+  function want(letter) { var l = letter.toLowerCase(); return l === "q" ? "qu" : l; }
+
+  function analyse(letter, text) {
+    var parts = text.normalize("NFC").split(/([\p{L}\p{M}]+)/u);
+    var tokens = [], sylls = [];
+    parts.forEach(function (p, i) {
+      if (i % 2 === 0) { tokens.push({ sep: p }); return; }
+      var s = SPLIT[p.toLowerCase()] || [p.toLowerCase()];
+      tokens.push({ word: p, sylls: s });
+      sylls = sylls.concat(s);
+    });
+    var target = want(letter), counts = {};
+    sylls.forEach(function (s) { counts[s] = (counts[s] || 0) + 1; });
+    var wrong = sylls.filter(function (s) { return onset(s) !== target; });
+    var dups = Object.keys(counts).filter(function (s) { return counts[s] > 1; });
+    var validSet = Object.keys(counts).filter(function (s) { return onset(s) === target; });
+    var valid = validSet.length;
+    var ex = EXAMPLE.toLowerCase().split(/[^\p{L}\p{M}]+/u).filter(Boolean);
+    var pasted = sylls.join(" ").indexOf(ex.join(" ")) !== -1;
+    var credit = pasted ? validSet.filter(function (s) { return ex.indexOf(s) === -1; }).length : valid;
+    tokens.forEach(function (t) {
+      if (!t.word) return;
+      t.bad = t.sylls.some(function (s) { return onset(s) !== target; });
+      t.dup = t.sylls.some(function (s) { return counts[s] > 1; });
+    });
+    return { tokens: tokens, count: sylls.length, wrong: wrong, dups: dups, valid: valid, credit: credit, pasted: pasted, clean: !wrong.length && !dups.length };
+  }
+
+  var results = {};
+  MODELS.forEach(function (m) {
+    results[m.id] = LETTERS.map(function (l, i) { return analyse(l, m.text[i]); });
+  });
+
+  var grades = {};
+  function defaults() { var g = {}; MODELS.forEach(function (m) { g[m.id] = m.coh.slice(); }); return g; }
+  function load() {
+    grades = defaults();
+    try {
+      var saved = JSON.parse(localStorage.getItem(STORE) || "null");
+      if (saved) MODELS.forEach(function (m) { if (Array.isArray(saved[m.id]) && saved[m.id].length === 19) grades[m.id] = saved[m.id].map(Number); });
+    } catch (e) { /* storage unavailable: use the defaults */ }
+  }
+  function save() { try { localStorage.setItem(STORE, JSON.stringify(grades)); } catch (e) { /* not saved; the page still works */ } }
+
+  function cost(m) { var r = m.run; return r ? (r.in * r.price_in + r.out * r.price_out) / 1e6 : null; }
+  function story(id, i) { return results[id][i].credit * grades[id][i] / 3; }
+  function totals(m) {
+    var r = results[m.id], s = 0, valid = 0, clean = 0, miss = 0, over = 0;
+    r.forEach(function (x, i) {
+      s += story(m.id, i); valid += x.credit; clean += x.clean ? 1 : 0;
+      miss += (m.claimed[i] != null && m.claimed[i] !== x.count) ? 1 : 0; over += x.credit > 15 ? 1 : 0;
+    });
+    var c = cost(m), score = Math.round(s);
+    return { story: score, valid: valid, clean: clean, miss: miss, over: over,
+             coh: grades[m.id].reduce(function (a, b) { return a + b; }, 0) / 19,
+             tokens: m.run ? m.run.in + m.run.out : null, reasoning: m.run ? m.run.reasoning : null,
+             secs: m.run ? m.run.seconds : null, cost: c, ppd: c ? score / c : null };
+  }
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function kTok(n) { return n == null ? null : (n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n)); }
+  function dur(s) { if (s == null) return null; s = Math.round(s); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+  function usd(c, d) { return c == null ? null : "$" + c.toFixed(d); }
+  function dots(g) { return "●●●".slice(0, g) + "○○○".slice(0, 3 - g); }
+
+  /* ---------- leaderboard ---------- */
+  var COLS = [
+    { k: "story", h: "Score", sub: "words × coh ÷ 3", f: function (t) { return '<span class="score">' + t.story + '</span>'; } },
+    { k: "valid", h: "Words", sub: "credited", f: function (t) { return t.valid; } },
+    { k: "clean", h: "Clean", sub: "no rule breaks", f: function (t) { return t.clean + "/19"; } },
+    { k: "over", h: ">15", sub: "beat the example", f: function (t) { return t.over + "/19"; } },
+    { k: "miss", h: "Miscount", sub: "claimed ≠ wrote", asc: true, f: function (t) { return t.miss + "/19"; } },
+    { k: "coh", h: "Coh", sub: "avg, 1–3", f: function (t) { return t.coh.toFixed(2); } },
+    { k: "tokens", h: "Tokens", sub: "in + out", asc: true, f: function (t) { return kTok(t.tokens); } },
+    { k: "reasoning", h: "Thinking", sub: "reasoning tokens", asc: true, f: function (t) { return kTok(t.reasoning); } },
+    { k: "secs", h: "Time", sub: "m:ss, one run", asc: true, f: function (t) { return dur(t.secs); } },
+    { k: "cost", h: "Cost", sub: "USD, one run", asc: true, f: function (t) { return usd(t.cost, 4); } },
+    { k: "ppd", h: "Pts / $", sub: "score per dollar", f: function (t) { return t.ppd == null ? null : Math.round(t.ppd).toLocaleString("en-US"); } }
+  ];
+  var sortKey = "story", sortAsc = false;
+
+  var board = document.getElementById("board"), yours = document.getElementById("yours"), statsEl = document.getElementById("stats");
+
+  function ranked() { return MODELS.map(function (m) { return { m: m, t: totals(m) }; }).sort(function (a, b) { return b.t.story - a.t.story; }); }
+
+  function renderStats() {
+    var rows = ranked(), spent = 0, toks = 0, stories = 0;
+    rows.forEach(function (r) { if (r.t.cost) spent += r.t.cost; if (r.t.tokens) toks += r.t.tokens; });
+    MODELS.forEach(function (m) { stories += m.text.length; });
+    statsEl.innerHTML = '<span><b>' + MODELS.length + '</b> models</span><span><b>' + LETTERS.length + '</b> letters</span><span><b>' + stories + '</b> stories</span>' +
+      '<span>cost <b>' + usd(spent, 2) + '</b></span>';
+  }
+
+  function renderBoard() {
+    if (blind) {
+      board.innerHTML = '<p class="boardnote">Scores are hidden while you grade blind. Click "Reveal models" to see who wrote what and how your grades change the ranking.</p>';
+      yours.textContent = "";
+      return;
+    }
+    var rank = ranked();
+    var pos = {}; rank.forEach(function (r, k) { pos[r.m.id] = k + 1; });
+    var col = COLS.filter(function (c) { return c.k === sortKey; })[0];
+    var rows = rank.slice().sort(function (a, b) {
+      var x = a.t[sortKey], y = b.t[sortKey];
+      if (x == null && y == null) return pos[a.m.id] - pos[b.m.id];
+      if (x == null) return 1; if (y == null) return -1;
+      return (sortAsc ? x - y : y - x) || pos[a.m.id] - pos[b.m.id];
+    });
+    board.innerHTML = '<div class="tablewrap"><table class="lb"><thead><tr><th scope="col">#</th><th scope="col">Model</th>' +
+      COLS.map(function (c) {
+        var s = c.k === sortKey ? (sortAsc ? "ascending" : "descending") : "none";
+        return '<th scope="col" class="num" aria-sort="' + s + '"><button type="button" data-sort="' + c.k + '" title="' + c.sub + '">' + c.h + '</button></th>';
+      }).join("") + '</tr></thead><tbody>' +
+      rows.map(function (r) {
+        var t = r.t, p = pos[r.m.id];
+        return '<tr class="' + (p === 1 ? "first" : "") + '"><td class="rank">' + p + '</td><td class="model"><a href="#rows-h" data-open="' + r.m.id + '">' + esc(r.m.name) + '</a><span class="via">' + esc(r.m.via) + '</span></td>' +
+          COLS.map(function (c) { var v = c.f(t); return '<td class="num' + (c.k === sortKey ? " sorted" : "") + '">' + (v == null ? '<span class="na" title="Chat app run, not metered">—</span>' : v) + '</td>'; }).join("") + '</tr>';
+      }).join("") + '</tbody></table></div>';
+    var d = defaults(), changed = MODELS.some(function (m) { return grades[m.id].some(function (g, i) { return g !== d[m.id][i]; }); });
+    yours.textContent = changed ? "Ranked with your grades." : "";
+    document.getElementById("reset").hidden = !changed;
+  }
+
+  board.addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-sort]");
+    if (b) {
+      var k = b.dataset.sort, col = COLS.filter(function (c) { return c.k === k; })[0];
+      if (k === sortKey) sortAsc = !sortAsc; else { sortKey = k; sortAsc = !!col.asc; }
+      renderBoard();
+      var again = board.querySelector('button[data-sort="' + k + '"]'); if (again) again.focus();
+      return;
+    }
+    var a = e.target.closest("a[data-open]");
+    if (a) { open[a.dataset.open] = true; renderGrid(); }
+  });
+
+  /* ---------- side-by-side grid ---------- */
+  var blind = false, colOrder = [], open = {}, only = null;
+  var gridEl = document.getElementById("grid"), chipsEl = document.getElementById("chips");
+
+  function shuffle() { var a = MODELS.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } colOrder = a; }
+  function columns() { return blind ? colOrder : ranked().map(function (r) { return r.m; }); }
+  function label(m, k) { return blind ? "Model " + "ABCDEFGHIJ"[k] : m.name; }
+
+  function renderChips() {
+    chipsEl.innerHTML = '<button type="button" class="chip" data-l="" aria-pressed="' + (only === null) + '">All</button>' +
+      LETTERS.map(function (l, i) { return '<button type="button" class="chip" data-l="' + i + '" aria-pressed="' + (only === i) + '" lang="vi">' + l + '</button>'; }).join("");
+  }
+
+  function textHTML(r) {
+    return r.tokens.map(function (t) {
+      if (!t.word) return esc(t.sep);
+      var cls = t.bad ? "w-bad" : t.dup ? "w-dup" : "";
+      return cls ? '<span class="' + cls + '">' + esc(t.word) + '</span>' : esc(t.word);
+    }).join("");
+  }
+
+  function fullCell(m, i, lab, win) {
+    var r = results[m.id][i], claimed = m.claimed[i], s = story(m.id, i);
+    var issues = [];
+    if (r.wrong.length) issues.push("wrong letter: " + r.wrong.join(", "));
+    if (r.dups.length) issues.push("repeated: " + r.dups.join(", "));
+    var note = NOTES[m.id + ":" + LETTERS[i]];
+    var pct = Math.min(100, r.credit / 40 * 100);
+    var btns = [1, 2, 3].map(function (g) {
+      return '<button type="button" id="g-' + m.id + '-' + i + '-' + g + '" data-m="' + m.id + '" data-i="' + i + '" data-g="' + g + '" aria-pressed="' + (grades[m.id][i] === g) + '" aria-label="Coherence ' + g + ' for ' + esc(lab) + ', ' + LETTERS[i] + '">' + g + '</button>';
+    }).join("");
+    var changed = !blind && grades[m.id][i] !== m.coh[i];
+    var meta = '<span><b>' + r.credit + '</b> credited' + (r.pasted ? " (pasted the example)" : "") + '</span>';
+    if (!blind) {
+      meta += (claimed != null && r.count !== claimed) ? '<span class="off">claimed ' + claimed + ', wrote ' + r.count + '</span>' : '<span>count ' + r.count + ' ✓</span>';
+      meta += '<span>story <b>' + (Math.round(s * 10) / 10) + '</b></span>';
+    }
+    return '<div class="cell full' + (win ? " win" : "") + (r.pasted && !r.credit ? " nocredit" : "") + '">' +
+      '<p class="text" lang="vi">' + textHTML(r) + '</p>' +
+      '<div class="bar" role="img" aria-label="' + r.credit + ' credited words"><span style="width:' + pct + '%"></span><i style="left:' + (15 / 40 * 100) + '%"></i></div>' +
+      '<div class="meta">' + meta + '</div>' +
+      (issues.length ? '<p class="issues">' + esc(issues.join(" · ")) + '</p>' : "") +
+      (note && !blind ? '<p class="note">' + esc(note) + '</p>' : "") +
+      '<div class="grade"><span class="' + (changed ? "changed" : "") + '">coherence' + (changed ? " (yours)" : "") + '</span>' + btns + '</div></div>';
+  }
+
+  function slimCell(m, i, lab, win) {
+    var r = results[m.id][i], g = grades[m.id][i];
+    var flags = (r.wrong.length ? "✗ letter " : "") + (r.dups.length ? "✗ repeat " : "") + (r.pasted ? "✗ copied" : "");
+    return '<div class="cell slim' + (win ? " win" : "") + '" data-x="' + m.id + '" role="button" tabindex="0" aria-label="Expand ' + esc(lab) + ' to read ' + LETTERS[i] + ' story">' +
+      '<span class="n">' + r.credit + '</span>' +
+      '<div class="bar" aria-hidden="true"><span style="width:' + Math.min(100, r.credit / 40 * 100) + '%"></span><i style="left:37.5%"></i></div>' +
+      '<span class="dots" aria-label="coherence ' + g + '">' + dots(g) + '</span>' +
+      (flags ? '<span class="flags">' + flags.trim() + '</span>' : "") + '</div>';
+  }
+
+  function renderGrid() {
+    var cols = columns();
+    gridEl.style.gridTemplateColumns = "52px " + cols.map(function (m) { return open[m.id] ? "minmax(min(300px, 72vw), 1fr)" : "118px"; }).join(" ");
+    var html = '<div class="corner" aria-hidden="true"></div>' + cols.map(function (m, k) {
+      var lab = label(m, k), t = totals(m);
+      return '<div class="colhead"><span class="nm">' + esc(lab) + '</span>' +
+        (blind ? "" : '<span class="sc"><b>' + t.story + '</b> pts</span>') +
+        '<button type="button" data-col="' + m.id + '" aria-expanded="' + !!open[m.id] + '">' + (open[m.id] ? "− less" : "+ read") + '</button></div>';
+    }).join("");
+    LETTERS.forEach(function (l, i) {
+      if (only !== null && only !== i) return;
+      var top = Math.max.apply(null, MODELS.map(function (m) { return story(m.id, i); }));
+      html += '<div class="lt" aria-label="Consonant ' + l + '">' + l + '</div>';
+      cols.forEach(function (m, k) {
+        var win = !blind && top > 0 && story(m.id, i) === top, lab = label(m, k);
+        html += open[m.id] ? fullCell(m, i, lab, win) : slimCell(m, i, lab, win);
+      });
+    });
+    gridEl.innerHTML = html;
+  }
+
+  function renderAll() { renderStats(); renderBoard(); renderGrid(); }
+
+  chipsEl.addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-l]"); if (!b) return;
+    only = b.dataset.l === "" ? null : +b.dataset.l;
+    renderChips(); renderGrid();
+    var again = chipsEl.querySelector('button[data-l="' + b.dataset.l + '"]'); if (again) again.focus();
+  });
+  gridEl.addEventListener("click", function (e) {
+    var c = e.target.closest("button[data-col]");
+    if (c) { open[c.dataset.col] = !open[c.dataset.col]; renderGrid(); var a = gridEl.querySelector('button[data-col="' + c.dataset.col + '"]'); if (a) a.focus(); return; }
+    var x = e.target.closest(".cell.slim");
+    if (x) { open[x.dataset.x] = true; renderGrid(); return; }
+    var b = e.target.closest("button[data-g]");
+    if (!b) return;
+    grades[b.dataset.m][+b.dataset.i] = +b.dataset.g;
+    save();
+    var id = b.id;
+    renderAll();
+    var again = document.getElementById(id); if (again) again.focus();
+  });
+  gridEl.addEventListener("keydown", function (e) {
+    var x = e.target.closest(".cell.slim");
+    if (x && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); open[x.dataset.x] = true; renderGrid(); }
+  });
+  var expBtn = document.getElementById("expandall");
+  expBtn.addEventListener("click", function () {
+    var all = expBtn.getAttribute("aria-pressed") !== "true";
+    open = {}; if (all) MODELS.forEach(function (m) { open[m.id] = true; });
+    expBtn.setAttribute("aria-pressed", String(all)); expBtn.textContent = all ? "Collapse all" : "Expand all";
+    renderGrid();
+  });
+  var about = document.getElementById("about");
+  document.getElementById("menu").addEventListener("click", function () { if (about.showModal) about.showModal(); else about.setAttribute("open", ""); });
+  document.getElementById("close").addEventListener("click", function () { about.close ? about.close() : about.removeAttribute("open"); });
+  about.addEventListener("click", function (e) { if (e.target === about) about.close(); });
+  document.getElementById("reset").addEventListener("click", function () {
+    grades = defaults(); try { localStorage.removeItem(STORE); } catch (e) { /* ignore */ }
+    renderAll();
+  });
+  var blindBtn = document.getElementById("blind");
+  blindBtn.addEventListener("click", function () {
+    blind = !blind;
+    if (blind) shuffle();
+    blindBtn.setAttribute("aria-pressed", String(blind));
+    blindBtn.textContent = blind ? "Reveal models" : "Grade blind";
+    renderAll();
+  });
+
+  load();
+  ranked().slice(0, 3).forEach(function (r) { open[r.m.id] = true; });
+  renderChips(); renderAll();
+})();
+</script>
+</body>
+</html>

@@ -54,9 +54,10 @@ Figures about Lam Pham's own work (voice-agent fleet size and call volume, TrueI
 - Email: laampt@gmail.com
 
 <!-- generated:start -->
-## Tools (65 standalone, single-file HTML apps; index: https://www.lampt.org/tools/)
+## Tools (66 standalone, single-file HTML apps; index: https://www.lampt.org/tools/)
 
 ### ai
+- [Vistory Bench – Vietnamese Tautogram Stories](https://www.lampt.org/vistory): Vistory Bench: a Vietnamese tautogram story-writing benchmark for LLMs. Six models write 19 stories where every word starts with the same consonant. Leaderboard with rule checks, coherence, tokens and cost. (2026-11-29)
 - [Token Rate — How Fast Is N tok/s?](https://www.lampt.org/tools/tok.html): How fast is N tokens per second? Stream any web page at a chosen LLM token rate, or compare two rates side by side, to feel generation speed. (2026-09-21)
 - [The KV Cache — Interactive Monograph](https://www.lampt.org/tools/kvcache.html): An interactive monograph on the KV cache: why naive decoding is O(n³), what Q, K and V do, one decode step, the size of the cache, the causal mask, memory bandwidth, and prompt caching. With inline demos and a closing assessment. (2026-09-20)
 - [Gemini Live — Voice Chat](https://www.lampt.org/tools/live.html): Talk to Gemini 3.8 Live and Gemini 3.8 Live Extended Thinking with live audio, transcripts, and optional document context. (2026-09-19)

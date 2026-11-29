@@ -43,7 +43,9 @@ def page_title(path):
 
 def local_path(href):
     p = href.lstrip("/")
-    return p + "index.html" if p.endswith("/") or not p else p
+    if p.endswith("/") or not p:
+        return p + "index.html"
+    return p if os.path.exists(p) or not os.path.exists(p + ".html") else p + ".html"
 
 
 def replace_between(text, start, end, body):
