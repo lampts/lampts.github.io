@@ -194,6 +194,7 @@ input.ptitle::placeholder { color: var(--faint); }
 .btn { border: 1px solid var(--line); border-radius: 6px; padding: 6px 11px; font-family: var(--mono); font-size: 12.5px; }
 .btn:hover { border-color: var(--faint); }
 .btn.pri { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+input.btn { background: var(--bg); color: var(--fg); }
 .dsheet pre { font-family: var(--mono); font-size: 11.5px; background: var(--soft); padding: 12px; border-radius: 6px; overflow-x: auto; line-height: 1.5; margin-top: 8px; max-height: 220px; }
 .dsheet label { display: flex; gap: 9px; align-items: flex-start; cursor: pointer; margin-top: 6px; }
 .dsheet label input { margin-top: 6px; }
@@ -356,6 +357,7 @@ async function setBody(p, body) {
   p.excerpt = plain(body).slice(0, 280);
   p.head = body.slice(0, 2000);
   p.tags = extractTags((p.title || '') + ' ' + body);
+  if (p.archived && body) p.archived = null;
   S.bodies.set(p.id, body);
   await idb.put('bodies', { id: p.id, body_md: body });
   await savePage(p);
@@ -674,7 +676,7 @@ async function renderPage() {
   } else {
     $('#main').innerHTML = `<h1 class="ptitle">${esc(titleText || 'Untitled')}</h1><div class="pmeta">${meta}</div><div class="prose" id="art"></div>`;
     const art = $('#art');
-    art.innerHTML = body.trim() ? mdToHtml(body) : `<p class="nobody">${p.url ? (S.settings.jina ? 'No text yet.' : 'Only the link is saved. Use “fetch text” (sends this URL to r.jina.ai), open the original, or switch to write and paste the text.') : 'Empty. Switch to write (⌘E).'}</p>`;
+    art.innerHTML = body.trim() ? mdToHtml(body) : p.archived ? `${p.excerpt ? `<p>${esc(p.excerpt)}…</p>` : ''}<p class="nobody">Full text archived in ${esc(p.archived)}. Drop that file on this page to bring it back${p.url ? ', or open the original' : ''}.</p>` : `<p class="nobody">${p.url ? (S.settings.jina ? 'No text yet.' : 'Only the link is saved. Use “fetch text” (sends this URL to r.jina.ai), open the original, or switch to write and paste the text.') : 'Empty. Switch to write (⌘E).'}</p>`;
     art.querySelectorAll('a[href]').forEach(a => { a.target = '_blank'; a.rel = 'noopener'; });
     paintMarks();
   }
@@ -800,7 +802,7 @@ function renderRail() {
   let h = '';
   if (ms.length || p.kind === 'link' || p.kind === 'clip') {
     h += `<h4>${ms.length ? ms.length + ' marks' : 'marks'}</h4>`;
-    h += ms.map(m => `<div class="rm" data-id="${m.id}"><div class="x" data-act="jump">${esc(m.text.length > 280 ? m.text.slice(0, 278) + '…' : m.text)}</div>${m.note ? `<div class="nt">${esc(m.note)}</div>` : ''}<div class="ac"><span>${m.type}${S.mode === 'read' && !anchored.has(m.id) ? ' · not in text' : ''}${(m.used_in || []).length ? ' · cited' : ''}</span><button data-act="copy">copy</button><button data-act="note">note</button><button data-act="today">→ today</button><button data-act="del">delete</button></div></div>`).join('');
+    h += ms.map(m => `<div class="rm" data-id="${m.id}"><div class="x" data-act="jump">${esc(m.text.length > 280 ? m.text.slice(0, 278) + '…' : m.text)}</div>${m.note ? `<div class="nt">${esc(m.note)}</div>` : ''}<div class="ac"><span>${m.type}${S.mode === 'read' && !anchored.has(m.id) ? (p.archived ? ' · text archived' : ' · not in text') : ''}${(m.used_in || []).length ? ' · cited' : ''}</span><button data-act="copy">copy</button><button data-act="note">note</button><button data-act="today">→ today</button><button data-act="del">delete</button></div></div>`).join('');
     if (!ms.length) h += `<p class="none">Select text to highlight (h), quote (q), note (n) or send it to today (t).</p>`;
   }
   if (cited.length) {
@@ -907,7 +909,12 @@ function closeSheet() { const ov = $('#citeOv') || $('#dataOv'); if (ov) ov.remo
 const FS = { dir: null, ok: false, dirty: { pages: new Set(), marks: new Set() }, events: [], timer: null, busy: false };
 const fsSupported = 'showDirectoryPicker' in window;
 function scheduleFlush() { if (!FS.dir || !FS.ok) { FS.dirty.pages.clear(); FS.dirty.marks.clear(); FS.events.length = 0; return; } if (!FS.timer) FS.timer = setTimeout(flushFolder, 4000); }
-async function exportRow(p) { if (p.deleted_at) return { id: p.id, deleted_at: p.deleted_at, updated_at: p.updated_at }; const { head, excerpt, ...rest } = p; return { ...rest, excerpt, body_md: await getBody(p.id) }; }
+async function exportRow(p) {
+  if (p.deleted_at) return { id: p.id, deleted_at: p.deleted_at, updated_at: p.updated_at };
+  const { head, excerpt, ...rest } = p;
+  if (p.archived) return { ...rest, excerpt };   // no body_md: the text lives in the archive zip, and upserts keep it
+  return { ...rest, excerpt, body_md: await getBody(p.id) };
+}
 async function fileAppend(name, text) {
   const fh = await FS.dir.getFileHandle(name, { create: true }); const f = await fh.getFile();
   const w = await fh.createWritable({ keepExistingData: true }); await w.seek(f.size); await w.write(text); await w.close();
@@ -932,7 +939,7 @@ function setLastWrite() { S.lastWrite = iso(); idb.put('kv', S.lastWrite, 'lastW
 async function compactFolder() {
   if (!FS.dir || !FS.ok) return;
   const { pages, marks, events } = await snapshot();
-  await fileWrite('pages.jsonl', pages); await fileWrite('marks.jsonl', marks); await fileWrite('events.jsonl', events);
+  await fileWrite('pages.jsonl', jsonl(pages)); await fileWrite('marks.jsonl', jsonl(marks)); await fileWrite('events.jsonl', jsonl(events));
   await fileWrite('le_to_datasette.sh', DS_SCRIPT); await fileWrite('datasette.yaml', DS_YAML);
   FS.dirty.pages.clear(); FS.dirty.marks.clear(); FS.events = [];
   setLastWrite();
@@ -968,16 +975,20 @@ async function snapshot(since = null) {
   for (const p of S.pages.values()) { if (since ? p.updated_at > since : !p.deleted_at) pages.push(JSON.stringify(await exportRow(p))); }
   for (const m of S.marks.values()) { if (since ? m.updated_at > since : !m.deleted_at) marks.push(JSON.stringify(m)); }
   const events = (await idb.all('events')).filter(e => !since || e.ts > since).sort((a, b) => a.ts.localeCompare(b.ts)).map(e => JSON.stringify(e));
-  const j = a => a.length ? a.join('\n') + '\n' : '';
-  return { pages: j(pages), marks: j(marks), events: j(events), counts: [pages.length, marks.length, events.length] };
+  return { pages, marks, events, counts: [pages.length, marks.length, events.length] };
 }
+// arrays of JSONL lines become Blobs, so years of text never sit in one JS string (V8 caps strings at ~512 MB)
+const jsonl = lines => new Blob(lines.map(l => l + '\n'), { type: 'application/x-ndjson' });
+const mdName = p => `${p.day}-${slugify(p.title || p.kind)}-${p.id.slice(-6)}.md`;
+async function ensureZip() { if (!window.JSZip) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'); }
 function slugify(s) { return fold(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'untitled'; }
 async function pageMarkdown(p) {
   const body = await getBody(p.id);
   const fm = ['---', `id: ${p.id}`, `kind: ${p.kind}`, `title: ${JSON.stringify(p.title || '')}`, p.url ? `url: ${p.url}` : null, `day: ${p.day}`, `created: ${p.created_at}`, `status: ${p.status}`, p.tags && p.tags.length ? `tags: [${p.tags.join(', ')}]` : null, '---', ''].filter(x => x !== null).join('\n');
   const ms = pageMarks(p.id);
   const mk = ms.length ? '\n\n## Marks\n\n' + ms.map(m => refMd(m)).join('\n\n') + '\n' : '';
-  return fm + (p.title ? `# ${p.title}\n\n` : '') + body + mk;
+  const arc = p.archived && !body ? `${p.excerpt}\n\n_Full text archived in ${p.archived}._` : '';
+  return fm + (p.title ? `# ${p.title}\n\n` : '') + (body || arc) + mk;
 }
 function download(name, data, type = 'application/octet-stream') {
   const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type }));
@@ -989,15 +1000,15 @@ async function exportAll(incremental) {
   const snap = await snapshot(since);
   const stamp = today() + (incremental ? '-since-' + (since ? since.slice(0, 10) : 'start') : '');
   try {
-    if (!window.JSZip) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+    await ensureZip();
     const zip = new JSZip(); const dir = zip.folder('le-' + stamp);
-    dir.file('pages.jsonl', snap.pages); dir.file('marks.jsonl', snap.marks); dir.file('events.jsonl', snap.events);
+    dir.file('pages.jsonl', jsonl(snap.pages)); dir.file('marks.jsonl', jsonl(snap.marks)); dir.file('events.jsonl', jsonl(snap.events));
     dir.file('le_to_datasette.sh', DS_SCRIPT, { unixPermissions: '755' }); dir.file('datasette.yaml', DS_YAML);
     const md = dir.folder('markdown');
-    for (const p of S.pages.values()) { if (!live(p) || (since && p.updated_at <= since)) continue; md.file(`${p.day}-${slugify(p.title || p.kind)}-${p.id.slice(-6)}.md`, await pageMarkdown(p)); }
-    download(`le-${stamp}.zip`, await zip.generateAsync({ type: 'blob', platform: 'UNIX' }));
+    for (const p of S.pages.values()) { if (!live(p) || (since && p.updated_at <= since)) continue; md.file(mdName(p), await pageMarkdown(p)); }
+    download(`le-${stamp}.zip`, await zip.generateAsync({ type: 'blob', platform: 'UNIX', compression: 'DEFLATE', compressionOptions: { level: 3 } }));
   } catch (e) {
-    download(`pages-${stamp}.jsonl`, snap.pages, 'application/x-ndjson'); download(`marks-${stamp}.jsonl`, snap.marks, 'application/x-ndjson'); download(`events-${stamp}.jsonl`, snap.events, 'application/x-ndjson');
+    download(`pages-${stamp}.jsonl`, jsonl(snap.pages)); download(`marks-${stamp}.jsonl`, jsonl(snap.marks)); download(`events-${stamp}.jsonl`, jsonl(snap.events));
   }
   S.lastExport = iso(); await idb.put('kv', S.lastExport, 'lastExport');
   logEvent('export', null);
@@ -1013,12 +1024,12 @@ async function importFiles(files) {
   const texts = [];
   for (const f of files) {
     if (/\.zip$/i.test(f.name)) {
-      if (!window.JSZip) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+      await ensureZip();
       const zip = await JSZip.loadAsync(f);
       for (const [name, entry] of Object.entries(zip.files)) if (/\.jsonl?$/i.test(name) && !entry.dir) texts.push([name, await entry.async('string')]);
     } else texts.push([f.name, await f.text()]);
   }
-  const n = { pages: 0, marks: 0, events: 0 };
+  const n = { pages: 0, marks: 0, events: 0, restored: 0 };
   for (const [name, text] of texts) {
     for (const line of text.split('\n')) {
       if (!line.trim()) continue; let row; try { row = JSON.parse(line); } catch { continue; }
@@ -1026,15 +1037,96 @@ async function importFiles(files) {
       const t = tableOf(name, row);
       if (t === 'events') { await idb.put('events', row); n.events++; continue; }
       if (t === 'marks') { const cur = S.marks.get(row.id); if (cur && cur.updated_at >= row.updated_at) continue; S.marks.set(row.id, row); await idb.put('marks', row); n.marks++; continue; }
-      const cur = S.pages.get(row.id); if (cur && (cur.updated_at || '') >= (row.updated_at || '')) continue;
+      const cur = S.pages.get(row.id), hasBody = typeof row.body_md === 'string';
+      if (cur && (cur.updated_at || '') >= (row.updated_at || '')) {
+        // an archive zip coming back: put the text of pages archived here back in place
+        if (cur.archived && hasBody && row.body_md && !cur.deleted_at) {
+          await idb.put('bodies', { id: cur.id, body_md: row.body_md }); S.bodies.set(cur.id, row.body_md);
+          cur.archived = null; cur.head = row.body_md.slice(0, 2000); cur.updated_at = iso();
+          S.pages.set(cur.id, cur); await idb.put('pages', cur); hayCache.delete(cur.id); n.restored++;
+        }
+        continue;
+      }
       const { body_md, ...p } = row;
-      if (!p.deleted_at) { p.head = (body_md || '').slice(0, 2000); p.excerpt = p.excerpt || plain(body_md).slice(0, 280); p.tags = p.tags || []; await idb.put('bodies', { id: p.id, body_md: body_md || '' }); S.bodies.set(p.id, body_md || ''); }
+      if (!p.deleted_at) {
+        p.excerpt = p.excerpt || plain(body_md || '').slice(0, 280); p.tags = p.tags || [];
+        if (hasBody) { p.head = body_md.slice(0, 2000); await idb.put('bodies', { id: p.id, body_md }); S.bodies.set(p.id, body_md); if (p.archived && body_md) p.archived = null; }
+        else { const have = await getBody(p.id); if (have && p.archived) p.archived = null; p.head = have ? have.slice(0, 2000) : (cur && cur.head) || p.excerpt; }
+      }
       S.pages.set(p.id, p); await idb.put('pages', p); hayCache.delete(p.id); n.pages++;
     }
   }
   await pruneUsedIn();
   if (FS.ok) compactFolder();
-  ping(); toast(`Imported ${n.pages} pages · ${n.marks} marks · ${n.events} events`); renderData(); rerender();
+  ping(); toast(`Imported ${n.pages} pages · ${n.marks} marks · ${n.events} events${n.restored ? ` · restored the text of ${n.restored} archived pages` : ''}`); renderData(); rerender();
+  if (S.view === 'page') renderPage();
+}
+
+/* ---------------- archive ----------------
+   Moves the full text of old links and clips into a zip. Their records (title, url, excerpt, the first
+   2,000 characters for search), marks and log stay here. Notes and day pads are never archived.
+   Two steps: make the zip, then free the space once it is saved. Dropping the zip back restores the text. */
+const archiveCandidates = before => [...S.pages.values()].filter(p => live(p) && (p.kind === 'link' || p.kind === 'clip') && !p.archived && p.day < before && p.word_count > 0);
+function archiveInfo(before) {
+  const ps = archiveCandidates(before);
+  const mb = ps.reduce((a, p) => a + p.word_count, 0) * 6.5 / 1048576;
+  return ps.length ? `${ps.length} links and clips with text saved before ${before} · about ${mb < 1 ? '<1' : Math.round(mb)} MB` : `Nothing with text saved before ${before}.`;
+}
+async function archiveBefore(before) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(before || '')) return toast('Pick a date');
+  const ps = archiveCandidates(before); if (!ps.length) return toast(`Nothing to archive before ${before}`);
+  toast(`Archiving ${ps.length} pages…`);
+  const ids = new Set(ps.map(p => p.id)), at = iso(), name = `le-archive-before-${before}`;
+  const pages = []; for (const p of ps) pages.push(JSON.stringify(await exportRow(p)));
+  const marks = [...S.marks.values()].filter(m => ids.has(m.page_id)).map(m => JSON.stringify(m));
+  const events = (await idb.all('events')).filter(e => e.day < before).sort((a, b) => a.ts.localeCompare(b.ts)).map(e => JSON.stringify(e));
+  let blob;
+  try {
+    await ensureZip();
+    const zip = new JSZip(); const dir = zip.folder(name);
+    dir.file('pages.jsonl', jsonl(pages)); dir.file('marks.jsonl', jsonl(marks)); dir.file('events.jsonl', jsonl(events));
+    dir.file('le_to_datasette.sh', DS_SCRIPT, { unixPermissions: '755' }); dir.file('datasette.yaml', DS_YAML);
+    const md = dir.folder('markdown'); for (const p of ps) md.file(mdName(p), await pageMarkdown(p));
+    blob = await zip.generateAsync({ type: 'blob', platform: 'UNIX', compression: 'DEFLATE', compressionOptions: { level: 3 } });
+  } catch (e) { return toast('Archive failed: ' + e.message); }
+  let where = null;
+  if (FS.dir && FS.ok) {   // linked folder: write it to <folder>/archive/ and check the size on disk
+    try {
+      const ad = await FS.dir.getDirectoryHandle('archive', { create: true }); const fh = await ad.getFileHandle(name + '.zip', { create: true });
+      const w = await fh.createWritable(); await w.write(blob); await w.close();
+      if ((await fh.getFile()).size === blob.size) where = FS.dir.name + '/archive';
+    } catch (e) { console.warn(e); }
+  }
+  if (!where) download(name + '.zip', blob);
+  S.archivePending = { name: name + '.zip', before, at, ids: [...ids], where, mb: +(blob.size / 1048576).toFixed(1) };
+  await idb.put('kv', S.archivePending, 'archivePending');
+  logEvent('archive', null, { before, pages: ids.size });
+  toast(`Saved ${name}.zip${where ? ' to ' + where : ''}`); renderData();
+}
+async function freeArchived() {
+  const a = S.archivePending; if (!a) return;
+  if (!confirm(`Remove the full text of ${a.ids.length} pages from this browser?\n\nIt stays in ${a.name}${a.where ? ' (' + a.where + ')' : ''}. Titles, excerpts, marks and the log stay here. Drop the zip on Lề to bring the text back.`)) return;
+  let n = 0, kept = 0;
+  for (const id of a.ids) {
+    const p = S.pages.get(id);
+    if (!live(p) || p.archived) continue;
+    if (p.updated_at > a.at) { kept++; continue; }   // changed after the zip was made: its newest text isn't in the archive
+    p.archived = a.name; p.updated_at = iso();
+    await idb.del('bodies', id); S.bodies.delete(id); await idb.put('pages', p); n++;
+  }
+  S.archivePending = null; await idb.del('kv', 'archivePending');
+  if (FS.ok) await compactFolder();
+  ping(); toast(`Freed the text of ${n} pages${kept ? ` · kept ${kept} changed since the archive` : ''}`); renderData(); rerender();
+}
+async function keepArchived() { S.archivePending = null; await idb.del('kv', 'archivePending'); renderData(); }
+function archiveHTML() {
+  const a = S.archivePending, done = [...S.pages.values()].filter(p => live(p) && p.archived).length;
+  if (a) return `<p>Saved ${esc(a.name)} (${a.ids.length} pages, ${a.mb} MB) ${a.where ? 'to ' + esc(a.where) : 'to your downloads'}. Check the file is there, then free the space. Titles, excerpts, marks and the log stay; drop the zip on this page to restore the text.</p>
+    <div class="btns"><button class="btn pri" data-a="free">Free space</button><button class="btn" data-a="keep">Keep the text here</button></div>`;
+  const def = today().slice(0, 4) + '-01-01';
+  return `<p>Keeps this browser light (about 165 MB of text a year at 30 links a day). Moves the full text of links and clips saved before a date into a zip${FS.ok ? ' in your folder’s archive/' : ''}. Titles, excerpts, marks and the log stay here and stay searchable. Notes and day pads are never archived.</p>
+    <div class="btns"><input type="date" class="btn" id="archDate" value="${def}" max="${today()}"><button class="btn" data-a="archive">Archive…</button></div>
+    <p id="archInfo">${archiveInfo(def)}${done ? ` · ${done} pages archived so far` : ''}</p>`;
 }
 
 const DS_SCRIPT = `#!/usr/bin/env bash
@@ -1044,10 +1136,16 @@ const DS_SCRIPT = `#!/usr/bin/env bash
 #        optional: datasette-agent datasette-vega datasette-enrichments
 set -euo pipefail
 DIR="\${1:-$(cd "$(dirname "$0")" && pwd)}"; DB="\${2:-$DIR/le.db}"
-rm -f "$DB"   # derived file: rebuilt from JSONL every run
+rm -f "$DB"   # derived file: rebuilt from the JSONL (and any archive zips) every run
+# later lines with the same id update earlier ones; fields a line leaves out are kept,
+# so archived pages (no body_md) keep the text loaded from their archive zip
+load() { sqlite-utils upsert "$DB" "$1" - --nl --pk id --alter; }
+shopt -s nullglob
+for z in "$DIR"/archive/le-archive-*.zip "$DIR"/le-archive-*.zip; do
+  for t in pages marks events; do unzip -p "$z" "*/$t.jsonl" | load "$t" || true; done
+done
 for t in pages marks events; do
-  # append-only logs: later lines with the same id replace earlier ones
-  [ -s "$DIR/$t.jsonl" ] && sqlite-utils insert "$DB" "$t" "$DIR/$t.jsonl" --nl --pk id --replace --alter
+  [ -s "$DIR/$t.jsonl" ] && load "$t" < "$DIR/$t.jsonl"
 done
 sqlite-utils enable-fts "$DB" pages title body_md --create-triggers 2>/dev/null || true
 sqlite-utils enable-fts "$DB" marks text note --create-triggers 2>/dev/null || true
@@ -1130,13 +1228,14 @@ async function renderData() {
     <p>A .zip with pages/marks/events JSONL, a Markdown file per page (Obsidian-ready), and the Datasette script.${S.lastExport ? ' Last export: ' + fmtDay(ymd(S.lastExport)) + ' ' + fmtTime(S.lastExport) + '.' : ''}</p>
     <div class="btns"><button class="btn pri" data-a="export">Export all</button><button class="btn" data-a="export-inc"${S.lastExport ? '' : ' disabled style="opacity:.4"'}>Changes since last export</button><button class="btn" data-a="import">Import .jsonl / .zip</button></div>
     <p>Or drop the file anywhere on this page.</p>
+    <h3>Archive</h3>${archiveHTML()}
     <h3>Fetching</h3>
     <label><input type="checkbox" id="jinaOpt" ${S.settings.jina ? 'checked' : ''}><span>Fetch full text for new links with Jina Reader. <span style="color:var(--muted)">Each saved URL is sent to r.jina.ai. Off: only title, URL and your selection are kept, and you can fetch per page.</span></span></label>
     <h3>Capture from any page</h3>
     <p>Drag to your bookmarks bar. It saves the page and any selected text.</p>
     <a class="bm" href="${esc(bm)}" onclick="event.preventDefault();toast('Drag this to your bookmarks bar')">+ Lề</a>
     <h3>Datasette</h3>
-    <p>Run inside the linked folder or an unzipped export. Rebuilds le.db with full-text search and canned queries.</p>
+    <p>Run inside the linked folder or an unzipped export. Rebuilds le.db with full-text search and canned queries, loading any archive zips in archive/ first.</p>
     <div class="btns"><button class="btn" data-a="copy-sh">Copy script</button><button class="btn" data-a="copy-yaml">Copy datasette.yaml</button></div>
     <pre>${esc(DS_SCRIPT.split('\n').filter(l => !l.startsWith('#')).join('\n').trim())}</pre>
     <h3>Keys</h3>
@@ -1162,12 +1261,18 @@ async function onDataClick(e) {
   else if (act === 'compact') { await compactFolder(); toast('Folder compacted'); renderData(); }
   else if (act === 'export') exportAll(false);
   else if (act === 'export-inc') exportAll(true);
+  else if (act === 'archive') archiveBefore($('#archDate').value);
+  else if (act === 'free') freeArchived();
+  else if (act === 'keep') keepArchived();
   else if (act === 'import') $('#importFile').click();
   else if (act === 'copy-url') toast((await copyText(location.origin + location.pathname)) ? 'Address copied, paste it into Chrome' : location.origin + location.pathname);
   else if (act === 'copy-sh') toast((await copyText(DS_SCRIPT)) ? 'Script copied' : 'Copy failed');
   else if (act === 'copy-yaml') toast((await copyText(DS_YAML)) ? 'datasette.yaml copied' : 'Copy failed');
 }
-function onDataChange(e) { if (e.target.id === 'jinaOpt') { S.settings.jina = e.target.checked; ls.set('jina', S.settings.jina); } }
+function onDataChange(e) {
+  if (e.target.id === 'jinaOpt') { S.settings.jina = e.target.checked; ls.set('jina', S.settings.jina); }
+  if (e.target.id === 'archDate' && $('#archInfo')) $('#archInfo').textContent = archiveInfo(e.target.value);
+}
 function renderBackup() {
   const b = $('#backup'); const last = [S.lastExport, FS.ok ? S.lastWrite : null].filter(Boolean).sort().pop();
   const pages = [...S.pages.values()].filter(live);
@@ -1375,7 +1480,7 @@ if (bc) bc.onmessage = async ev => {
 (async function init() {
   const th = ls.get('theme', null); if (th) document.documentElement.dataset.theme = th;
   try { db = await openDB(); } catch { db = null; toast('Storage unavailable (private window?). Nothing will be kept after closing; export before you leave.'); }
-  try { await reloadAll(); S.lastExport = await idb.get('kv', 'lastExport') || null; S.lastWrite = await idb.get('kv', 'lastWrite') || null; } catch (e) { console.warn(e); }
+  try { await reloadAll(); S.lastExport = await idb.get('kv', 'lastExport') || null; S.lastWrite = await idb.get('kv', 'lastWrite') || null; S.archivePending = await idb.get('kv', 'archivePending') || null; } catch (e) { console.warn(e); }
   try { await pruneUsedIn(); } catch {}
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch {}
   await restoreFolder();
