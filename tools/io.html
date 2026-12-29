@@ -107,6 +107,14 @@ body.reading .top { display: none; }
 .prose p.src a { color: var(--muted); }
 
 #list { list-style: none; margin-top: 10px; }
+#pins { list-style: none; margin: 4px 0 18px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+#pins .group { margin-top: 10px; }
+#pins .row.stale { opacity: .55; }
+#pins .unpin { font-family: var(--mono); font-size: 11.5px; color: var(--faint); text-decoration: underline; text-underline-offset: 2px; }
+#pins .unpin:hover { color: var(--fg); }
+#pins .more { font-family: var(--mono); font-size: 11.5px; color: var(--faint); padding: 6px 0 0 22px; }
+#pins .more button { color: var(--muted); }
+#pins .more button:hover { color: var(--fg); }
 .group { font-family: var(--mono); font-size: 11.5px; color: var(--faint); margin: 22px 0 4px; text-transform: uppercase; letter-spacing: .04em; }
 .row { display: grid; grid-template-columns: 22px 1fr; gap: 6px; padding: 10px 10px 10px 6px; margin: 0 -10px 0 -6px; border-radius: 6px; cursor: pointer; }
 .row:hover { background: var(--soft); }
@@ -223,6 +231,7 @@ body.dropping::after { content: 'Drop a .zip or .jsonl export to import'; positi
       <input id="box" type="text" autocomplete="off" spellcheck="false" placeholder="Paste a link or text · type to search · ⌘↵ new note">
       <div class="hint" id="hint"></div>
     </div>
+    <ul id="pins" class="hidden"></ul>
     <div class="dayline" id="dayline"></div>
     <div id="padWrap">
       <div class="pad-label"><span>day page</span><button id="padOpen">open ↗</button></div>
@@ -324,7 +333,7 @@ const ls = { get(k, d) { try { const v = localStorage.getItem('le.' + k); return
 
 /* ---------------- state ---------------- */
 const S = {
-  pages: new Map(), marks: new Map(), bodies: new Map(),
+  pages: new Map(), marks: new Map(), bodies: new Map(), lastOpen: new Map(),
   day: today(), q: '', scope: 'day', sel: 0, rows: [],
   view: 'home', pageId: null, mode: 'read', pushed: false,
   settings: { jina: ls.get('jina', false) },
@@ -366,6 +375,13 @@ async function saveMark(m) { m.updated_at = iso(); S.marks.set(m.id, m); hayCach
 async function logEvent(type, page_id, extra = {}) {
   const e = { id: uid(), page_id: page_id || null, type, ts: iso(), day: today(), seconds: null, mark_id: null, ...extra };
   await idb.put('events', e); FS.events.push(e); scheduleFlush();
+  if (type === 'open' && page_id) S.lastOpen.set(page_id, e.ts);
+}
+async function loadLastOpen() {
+  S.lastOpen = new Map(); if (!db) return;
+  const since = new Date(Date.now() - 60 * 86400000).toISOString();
+  const evs = await req(db.transaction('events').objectStore('events').index('ts').getAll(IDBKeyRange.lowerBound(since)));
+  for (const e of evs) if (e.type === 'open' && e.page_id && e.ts > (S.lastOpen.get(e.page_id) || '')) S.lastOpen.set(e.page_id, e.ts);
 }
 function ping() { if (bc) bc.postMessage({ t: 'changed', from: TAB }); }
 const TAB = uid();
@@ -460,7 +476,7 @@ function parseQuery(q) {
   return f;
 }
 const MARK_IS = ['quote', 'quotes', 'highlight', 'highlights', 'mark', 'marks'];
-const PAGE_IS = ['link', 'clip', 'draft', 'unread', 'read', 'starred', 'day'];
+const PAGE_IS = ['link', 'clip', 'draft', 'unread', 'read', 'starred', 'pinned', 'pin', 'day'];
 function search(q) {
   const f = parseQuery(q), out = [];
   const dayOk = d => (S.scope !== 'day' || d === S.day) && (!f.on || d === f.on) && (!f.before || d < f.before) && (!f.after || d > f.after);
@@ -478,7 +494,7 @@ function search(q) {
       else if ((x === 'draft' || x === 'note' || x === 'notes') && p.kind !== 'note' && p.kind !== 'day') ok = false;
       else if (x === 'unread' && p.status !== 'inbox') ok = false;
       else if (x === 'read' && p.status !== 'read') ok = false;
-      else if (x === 'starred' && !p.starred) ok = false;
+      else if ((x === 'starred' || x === 'pinned' || x === 'pin') && !p.starred) ok = false;
     }
     if (!ok) continue;
     const h = pageHay(p); let score = 0;
@@ -520,7 +536,7 @@ function rowHTML(r, i, terms = []) {
   const p = r.p, nm = markCounts.get(p.id) || 0;
   const meta = [p.kind === 'link' ? esc(p.domain || '') : p.kind === 'clip' ? 'text' : p.kind === 'day' ? 'day page' : 'note',
     p.kind === 'note' || p.kind === 'day' ? (p.word_count ? p.word_count + ' words' : '') : minutes(p.word_count),
-    inFlight.has(p.id) ? 'fetching…' : '', fmtTime(p.created_at), nm ? '✎' + nm : '', p.starred ? '★' : ''].filter(Boolean).join(' · ');
+    inFlight.has(p.id) ? 'fetching…' : '', fmtTime(p.created_at), nm ? '✎' + nm : '', p.starred && !r.pin ? 'pinned' : ''].filter(Boolean).join(' · ');
   const title = p.title || (p.kind === 'day' ? fmtDay(p.day) : p.excerpt.slice(0, 90) || 'Untitled');
   return `<li class="row${p.status === 'read' ? ' read' : ''}" data-i="${i}"><span class="g">${glyph(p)}</span><div><div class="t">${hiTerms(title, terms)}</div><div class="m">${meta}</div></div></li>`;
 }
@@ -530,6 +546,30 @@ function dayStats(day) {
   for (const m of S.marks.values()) if (!m.deleted_at && m.day === day) marks++;
   return { inn, read, words, marks };
 }
+/* pinned shelf: the working set, shown above every day. `starred` is the pin flag (same field, same export).
+   Up to PIN_MAX rows, most recently touched first; a pin not opened for PIN_STALE days fades and offers "unpin". */
+const PIN_MAX = 7, PIN_STALE = 30;
+const lastTouch = p => [S.lastOpen.get(p.id) || '', p.pinned_at || ''].sort().pop() || p.updated_at;
+function pinnedPages() { return [...S.pages.values()].filter(p => live(p) && p.starred).sort((a, b) => lastTouch(b).localeCompare(lastTouch(a))); }
+function agoDays(ts) { return Math.floor((Date.now() - Date.parse(ts)) / 86400000); }
+function pinRowHTML(r, i) {
+  const p = r.p, nm = markCounts.get(p.id) || 0, d = agoDays(lastTouch(p)), stale = d >= PIN_STALE;
+  const seen = S.lastOpen.get(p.id), ago = seen ? (agoDays(seen) === 0 ? 'opened today' : 'opened ' + agoDays(seen) + 'd ago') : 'not opened yet';
+  const meta = [p.kind === 'link' ? esc(p.domain || '') : p.kind === 'clip' ? 'text' : p.kind === 'day' ? 'day page' : 'note', nm ? '✎' + nm : '',
+    stale ? `untouched ${d}d · <button class="unpin" data-unpin="${p.id}">unpin</button>` : ago].filter(Boolean).join(' · ');
+  const title = p.title || (p.kind === 'day' ? fmtDay(p.day) : p.excerpt.slice(0, 90) || 'Untitled');
+  return `<li class="row pin${p.status === 'read' ? ' read' : ''}${stale ? ' stale' : ''}" data-i="${i}"><span class="g">${glyph(p)}</span><div><div class="t">${esc(title)}</div><div class="m">${meta}</div></div></li>`;
+}
+function renderPins(show) {
+  const el = $('#pins');
+  // pages saved on the day being shown are already in the list below
+  const all = show ? pinnedPages().filter(p => p.day !== S.day) : [];
+  const vis = all.slice(0, PIN_MAX);
+  el.classList.toggle('hidden', !vis.length);
+  el.innerHTML = vis.length ? `<li class="group">pinned · ${all.length}</li>` + vis.map((p, i) => pinRowHTML({ p, pin: true }, i)).join('') + (all.length > PIN_MAX ? `<li class="more"><button data-more>+${all.length - PIN_MAX} more pinned${(n => n ? ` · ${n} untouched ${PIN_STALE}d+` : '')(all.slice(PIN_MAX).filter(p => agoDays(lastTouch(p)) >= PIN_STALE).length)}</button></li>` : '') : '';
+  return vis.map(p => ({ p, pin: true }));
+}
+
 let markCounts = new Map();
 function renderHome() {
   const q = S.q.trim(), list = $('#list');
@@ -540,15 +580,16 @@ function renderHome() {
   $('#padWrap').classList.toggle('hidden', !!q);
   let html = '';
   if (q) {
-    const { rows, total, terms } = search(q); S.rows = rows;
+    const { rows, total, terms } = search(q); S.rows = rows; renderPins(false);
     let last = '';
     rows.forEach((r, i) => { if (r.day !== last) { html += `<li class="group">${fmtDay(r.day)}</li>`; last = r.day; } html += rowHTML(r, i, terms); });
     if (!rows.length) html = `<li class="empty">No matches${S.scope === 'day' ? ' on ' + fmtDay(S.day) + ' — try All' : ''}.</li>`;
     renderHint(total);
   } else {
     const rows = [...S.pages.values()].filter(p => live(p) && p.day === S.day && p.kind !== 'day').sort((a, b) => b.created_at.localeCompare(a.created_at));
-    S.rows = rows.map(p => ({ p }));
-    html = S.rows.map((r, i) => rowHTML(r, i)).join('') || `<li class="empty">${S.day === today() ? 'Nothing saved yet today. Paste a link anywhere on this page.' : 'Nothing saved on this day.'}</li>`;
+    const pins = renderPins(true), k = pins.length;
+    S.rows = pins.concat(rows.map(p => ({ p })));
+    html = S.rows.slice(k).map((r, i) => rowHTML(r, i + k)).join('') || `<li class="empty">${S.day === today() ? 'Nothing saved yet today. Paste a link anywhere on this page.' : 'Nothing saved on this day.'}</li>`;
     renderHint();
     renderPad();
   }
@@ -562,11 +603,11 @@ function renderHint(total) {
   const scope = `<span class="seg"><button data-scope="day" class="${S.scope === 'day' ? 'on' : ''}">${S.day === today() ? 'Today' : fmtDay(S.day)}</button><button data-scope="all" class="${S.scope === 'all' ? 'on' : ''}">All</button></span>`;
   if (!v) h.innerHTML = `<span><b>/</b> search</span><span><b>j k</b> move</span><span><b>↵</b> open</span><span><b>e</b> read</span><span><b>[ ]</b> days</span><span><b>n</b> new note</span>`;
   else if (isUrl(v)) h.innerHTML = `<span><b>↵</b> save link</span>`;
-  else h.innerHTML = `${scope}<span>${total ?? 0} found</span><span><b>↵</b> open</span><span><b>⌘↵</b> new note</span><span>site: tag: is:quote is:unread on: before: after:</span>`;
+  else h.innerHTML = `${scope}<span>${total ?? 0} found</span><span><b>↵</b> open</span><span><b>⌘↵</b> new note</span><span>site: tag: is:quote is:unread is:pinned on: before: after:</span>`;
 }
 function paintSel(scroll = true) {
-  $$('#list .row').forEach(el => el.classList.toggle('sel', +el.dataset.i === S.sel));
-  if (scroll) { const el = $(`#list .row[data-i="${S.sel}"]`); if (el) el.scrollIntoView({ block: 'nearest' }); }
+  $$('#home .row').forEach(el => el.classList.toggle('sel', +el.dataset.i === S.sel));
+  if (scroll) { const el = $(`#home .row[data-i="${S.sel}"]`); if (el) el.scrollIntoView({ block: 'nearest' }); }
 }
 function openRow(i) { const r = S.rows[i]; if (!r) return; if (r.m) openPage(r.p.id, { flash: r.m.id }); else openPage(r.p.id); }
 
@@ -656,7 +697,7 @@ function renderPbar() {
   }
   if (p.kind === 'link' || p.kind === 'clip') b.push(`<button class="tbtn" data-act="done" title="e">${p.status === 'read' ? 'mark unread' : 'mark read'}</button>`);
   if (p.kind === 'note' || p.kind === 'day') b.push(`<button class="tbtn" data-act="cite" title="⌘K">cite</button>`);
-  b.push(`<button class="tbtn" data-act="star" title="s">${p.starred ? '★' : '☆'}</button>`);
+  b.push(`<button class="tbtn${p.starred ? ' on' : ''}" data-act="star" title="Pin above every day (s)">${p.starred ? 'pinned' : 'pin'}</button>`);
   b.push(`<button class="tbtn" data-act="del">delete</button>`);
   $('#pbar').innerHTML = b.join('');
 }
@@ -1243,7 +1284,7 @@ async function renderData() {
       <kbd>paste</kbd><span>save a link or text, from anywhere on the home page</span>
       <kbd>/</kbd><span>search · Today/All scope · site: tag: is:quote is:unread is:draft on: before: after:</span>
       <kbd>j k ↵</kbd><span>move and open</span>
-      <kbd>e s</kbd><span>toggle read · star</span>
+      <kbd>e s</kbd><span>toggle read · pin (pinned pages stay above every day; is:pinned lists them all)</span>
       <kbd>[ ] t</kbd><span>previous / next day · today</span>
       <kbd>n</kbd><span>new note</span>
       <kbd>h q n t</kbd><span>with text selected: highlight · quote (copies with source) · note · send to today</span>
@@ -1308,7 +1349,10 @@ async function pruneUsedIn() {
     if (keep.length !== m.used_in.length) { m.used_in = keep; await saveMark(m); }
   }
 }
-async function toggleStar(p) { if (!p) return; p.starred = !p.starred; await savePage(p); rerender(); }
+async function toggleStar(p) {
+  if (!p) return; p.starred = !p.starred; p.pinned_at = p.starred ? iso() : null;
+  await savePage(p); rerender(); toast(p.starred ? 'Pinned · shown above every day' : 'Unpinned');
+}
 async function deletePage(p) {
   if (!p || !confirm(`Delete “${p.title || 'Untitled'}” and its marks?`)) return;
   const now = iso();
@@ -1335,6 +1379,11 @@ box.addEventListener('keydown', e => {
   else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); box.value = ''; S.q = ''; box.blur(); renderHome(); }
 });
 $('#list').addEventListener('click', e => { const r = e.target.closest('.row'); if (r) openRow(+r.dataset.i); });
+$('#pins').addEventListener('click', e => {
+  const u = e.target.closest('[data-unpin]'); if (u) { e.stopPropagation(); toggleStar(S.pages.get(u.dataset.unpin)); return; }
+  if (e.target.closest('[data-more]')) { box.value = 'is:pinned'; S.q = box.value; S.scope = 'all'; S.sel = 0; renderHome(); box.focus(); return; }
+  const r = e.target.closest('.row'); if (r) openRow(+r.dataset.i);
+});
 $('#hint').addEventListener('click', e => { const b = e.target.closest('[data-scope]'); if (b) { S.scope = b.dataset.scope; S.sel = 0; renderHome(); box.focus(); } });
 $('#dayline').addEventListener('click', e => { const b = e.target.closest('[data-nav]'); if (b) goDay(shiftDay(S.day, +b.dataset.nav)); });
 $('#pad').addEventListener('input', onPad);
@@ -1480,7 +1529,7 @@ if (bc) bc.onmessage = async ev => {
 (async function init() {
   const th = ls.get('theme', null); if (th) document.documentElement.dataset.theme = th;
   try { db = await openDB(); } catch { db = null; toast('Storage unavailable (private window?). Nothing will be kept after closing; export before you leave.'); }
-  try { await reloadAll(); S.lastExport = await idb.get('kv', 'lastExport') || null; S.lastWrite = await idb.get('kv', 'lastWrite') || null; S.archivePending = await idb.get('kv', 'archivePending') || null; } catch (e) { console.warn(e); }
+  try { await reloadAll(); S.lastExport = await idb.get('kv', 'lastExport') || null; S.lastWrite = await idb.get('kv', 'lastWrite') || null; S.archivePending = await idb.get('kv', 'archivePending') || null; await loadLastOpen(); } catch (e) { console.warn(e); }
   try { await pruneUsedIn(); } catch {}
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch {}
   await restoreFolder();
